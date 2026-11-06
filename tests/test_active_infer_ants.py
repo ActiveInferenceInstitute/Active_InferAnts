@@ -56,3 +56,14 @@ def test_pheromone_map_never_empty_with_input():
     phero = PheromoneNetwork(colony.agents)
     phero.update_trails(colony.parallel_inference())
     assert phero.get_pheromone_map()
+
+
+def test_visualize_beliefs_prints_belief_summary(capsys):
+    agent = ActiveInferenceAgent(n_dims=2, seed=1)
+    agent.infer(np.array([0.5, -0.5]))
+    agent.visualize_beliefs()
+    output = capsys.readouterr().out
+    for label in ("Belief mean:", "Belief precision:", "Preferred state:"):
+        assert label in output
+    # The printed belief reflects the observation, not the untouched default.
+    assert "0.5" in output
