@@ -79,7 +79,7 @@ It installs uv and the requested Python and caches uv dependencies keyed by
 
 The canonical pin is [`gnn/upstream.json`](https://github.com/ActiveInferenceInstitute/Active_InferAnts/blob/main/gnn/upstream.json), schema
 `gnn-importer-pin/v1`: `ActiveInferenceInstitute/Generalized_Notation_Notation`
-at `v5.1.0`, revision `75c834bd8519dc7b5adc4d24f16bf393cfd1ecdf`.
+at `v5.2.0`, revision `4a7cccce6d4d7cb483f00323ec5cdd79300f3464`.
 [`.github/GNN.md`](https://github.com/ActiveInferenceInstitute/Active_InferAnts/blob/main/.github/GNN.md) records exactly what the
 `gnn-conformance` job, displayed `gnn conformance (pinned)`, parses:
 `gnn/gaussian_agent.gnn.md`. The pin's `spec_files` entry makes that the
@@ -126,9 +126,8 @@ Adoption is staged by the pin, not by the date of the contract. The previous pin
 — `v5.0.3`, revision `8f293d9ba810e6eda5c09842d9c7ed9ffa5f92c1` — predates
 `src/gnn/importers.py` (added in `e6a9d3917`), so the reader could not run from
 it; that is why the earlier migration pull request recorded a blocker instead of
-a change. The pin now records `v5.1.0`, revision
-`75c834bd8519dc7b5adc4d24f16bf393cfd1ecdf`, which ships the module, and this
-change is the cutover:
+a change. The shared-reader cutover advanced the pin to `v5.1.0`, revision
+`75c834bd8519dc7b5adc4d24f16bf393cfd1ecdf`. It made these changes:
 
 - `gnn_conformance.py`'s own pin reader (`Pin`, `load_pin`, `verify_pin`) is
   deleted; `pinned_revision()` calls `gnn.importers.read_pin` from the pinned
