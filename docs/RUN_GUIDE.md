@@ -79,7 +79,7 @@ It installs uv and the requested Python and caches uv dependencies keyed by
 
 The canonical pin is [`gnn/upstream.json`](https://github.com/ActiveInferenceInstitute/Active_InferAnts/blob/main/gnn/upstream.json), schema
 `gnn-importer-pin/v1`: `ActiveInferenceInstitute/Generalized_Notation_Notation`
-at `v5.2.1`, revision `c0becd6aa1bf55e5b865c2fb96ae121232f2c6ca`.
+at `v5.3.0`, revision `8db7dab691a9707854f7aa9622b3e2c269383332`.
 [`.github/GNN.md`](https://github.com/ActiveInferenceInstitute/Active_InferAnts/blob/main/.github/GNN.md) records exactly what the
 `gnn-conformance` job, displayed `gnn conformance (pinned)`, parses:
 `gnn/gaussian_agent.gnn.md`. The pin's `spec_files` entry makes that the
