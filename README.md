@@ -103,8 +103,8 @@ The framework's continuous Gaussian agent (`active_infer_ants/agent.py`) is spec
 
 The specification is validated against the GNN revision pinned in
 [`gnn/upstream.json`](gnn/upstream.json) (schema `gnn-importer-pin/v1`:
-`ActiveInferenceInstitute/Generalized_Notation_Notation` at `v5.2.0`, commit
-`4a7cccce6d4d7cb483f00323ec5cdd79300f3464`), read from that pinned commit (via
+`ActiveInferenceInstitute/Generalized_Notation_Notation` at `v5.2.1`, commit
+`c0becd6aa1bf55e5b865c2fb96ae121232f2c6ca`), read from that pinned commit (via
 `git archive`) rather than from the GNN checkout's working tree:
 
 ```bash
@@ -129,12 +129,12 @@ specification's required sections, the declared dimensions, and that a mutated
 model is rejected. The module is marked `gnn`, so `./run.sh test-fast` needs no
 GNN checkout; when `GNN_ROOT` selects a checkout explicitly, an unusable
 checkout fails rather than skips. When editing the specification,
-start from GNN's [Start Here](https://github.com/ActiveInferenceInstitute/Generalized_Notation_Notation/blob/v5.2.0/docs/START_HERE.md),
-[framework integration guide](https://github.com/ActiveInferenceInstitute/Generalized_Notation_Notation/blob/v5.2.0/docs/gnn/integration/framework_integration_guide.md),
-and [syntax reference](https://github.com/ActiveInferenceInstitute/Generalized_Notation_Notation/blob/v5.2.0/docs/gnn/reference/gnn_syntax.md).
+start from GNN's [Start Here](https://github.com/ActiveInferenceInstitute/Generalized_Notation_Notation/blob/v5.2.1/docs/START_HERE.md),
+[framework integration guide](https://github.com/ActiveInferenceInstitute/Generalized_Notation_Notation/blob/v5.2.1/docs/gnn/integration/framework_integration_guide.md),
+and [syntax reference](https://github.com/ActiveInferenceInstitute/Generalized_Notation_Notation/blob/v5.2.1/docs/gnn/reference/gnn_syntax.md).
 For the wider picture (the adoption patterns sibling repositories use, pin
 discipline, and the drift guard these checks implement), see GNN's
-[downstream adoption guide](https://github.com/ActiveInferenceInstitute/Generalized_Notation_Notation/blob/v5.2.0/docs/gnn/integration/downstream_adoption.md).
+[downstream adoption guide](https://github.com/ActiveInferenceInstitute/Generalized_Notation_Notation/blob/v5.2.1/docs/gnn/integration/downstream_adoption.md).
 
 ### Local PR validation
 
