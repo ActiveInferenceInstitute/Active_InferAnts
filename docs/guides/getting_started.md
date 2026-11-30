@@ -67,21 +67,11 @@ Edit `config.json` to customize simulation parameters:
 }
 ```
 
-## A Note on the 2_OPERATE Pipeline
+## Run a full simulation
 
-The `2_OPERATE/plan_Simulation.py → execute_Simulation.py →
-render_Simulation.py` pipeline is wired to the `active_infer_ants` package and
-the 2_OPERATE support modules (environment, data logging, performance
-monitoring, reporting). It runs end-to-end and is covered by the integration
-suite in `tests/test_simulation_pipeline.py`. For a quick simulation, either
-use the `active_infer_ants` package above or run the pipeline:
-
-```bash
-cd 2_OPERATE
-python3 plan_Simulation.py
-python3 execute_Simulation.py
-python3 render_Simulation.py
-```
+The `2_OPERATE` executor builds the simulation, runs it, renders results, and
+writes a report. Follow the [simulation tutorial](../tutorials/running_pipeline.md)
+for a ten-step headless run.
 
 ## Running a Language Implementation
 

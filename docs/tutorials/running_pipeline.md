@@ -1,72 +1,64 @@
-# Tutorial: Running the Pipeline
+# Tutorial: Running a Simulation
 
-Execute the full 6-phase pipeline end-to-end.
+The repository's phases describe an operational architecture. To plan, run,
+and render one simulation, use the executor in `2_OPERATE`. Install the
+package using [Getting Started](../guides/getting_started.md) before trying
+the commands below.
 
-> The `2_OPERATE` scripts (`plan_Simulation.py`, `execute_Simulation.py`,
-> `render_Simulation.py`) are wired to the `active_infer_ants` package and run
-> end-to-end; see `tests/test_simulation_pipeline.py` for the integration
-> suite.
+## Prepare and run
 
-## Phase 1: Prepare
+From the repository root, review the default settings and agent examples.
 
 ```bash
-cd 1_PREPARE
-
-# Review configuration
-cat ../config.json
-
-# Agent definitions are in Things/
-ls Things/*.py
+ls 1_PREPARE/configs
+ls 1_PREPARE/Things
 ```
 
-## Phase 2: Operate
+Start with a ten-step headless run. The executor uses `SimulationPlanner`
+to build the simulation and `SimulationRenderer` to render the results.
+The temporary output directory keeps each run's report together.
 
 ```bash
-cd ../2_OPERATE
+cd 2_OPERATE
+MPLBACKEND=Agg python - <<'PY'
+from tempfile import mkdtemp
 
-# Step 1: Plan the simulation
-python3 plan_Simulation.py
+from execute_Simulation import SimulationExecutor
 
-# Step 2: Execute the simulation
-python3 execute_Simulation.py
-
-# Step 3: Render visualization
-python3 render_Simulation.py
+output_dir = mkdtemp(prefix="inferants-")
+executor = SimulationExecutor(
+    visualization_interval=None,
+    pause_duration=0.0,
+    output_dir=output_dir,
+    max_steps=10,
+)
+executor.run()
+print(f"Report: {output_dir}/simulation_report.txt")
+PY
 ```
 
-## Phase 3: Measure
+For an interactive run with the default settings, run
+`python execute_Simulation.py` from the same directory.
+
+## Work with the results
+
+The executor writes a text summary to `simulation_report.txt`. For separate
+analysis, prepare the input schema required by the relevant `3_MEASURE`
+module. `EnhancedSimulationStatistics` expects tabular data, and
+`summarize_simulation` expects structured data with agent, food source,
+nest, and simulation-step fields. See [Analyzing Results](analyzing_results.md)
+for their inputs.
+
+The reporting and follow-up modules take explicit task specifications.
+Use `execute_report(ReportSpecification(...))` as an async call in
+`4_REPORT` and `FollowUpExecutor(FollowUpSpecification(...))` in
+`5_FOLLOWUP`. Supply the settings for your task before invoking them.
+
+## Start the knowledge API
+
+From the repository root, serve the API locally and visit
+`http://localhost:8000/api/docs`.
 
 ```bash
-cd ../3_MEASURE
-
-# Statistical analysis
-python3 statistics.py
-
-# Graph-based categorization
-python3 categorization.py
-
-# Entropy-based summarization
-python3 summarize.py
-```
-
-## Phase 4: Report
-
-```bash
-cd ../4_REPORT
-python3 execute_report.py
-```
-
-## Phase 5: Follow-Up
-
-```bash
-cd ../5_FOLLOWUP
-python3 execute_followup.py
-```
-
-## Phase 6: API (Optional)
-
-```bash
-cd ../6_API
-uvicorn Knowledge_API:app --reload
-# Visit http://localhost:8000/api/docs for the Swagger UI
+python -m uvicorn Knowledge_API:app --app-dir 6_API
 ```
