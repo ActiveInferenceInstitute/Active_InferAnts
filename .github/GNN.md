@@ -4,8 +4,8 @@
 `.github/workflows/ci.yml`; it runs the single gate arm `./run.sh gnn`
 (documented in [`../docs/RUN_GUIDE.md`](../docs/RUN_GUIDE.md#the-gnn-arm)).
 It reads the pin record `gnn/upstream.json` (schema `gnn-importer-pin/v1`),
-which pins `ActiveInferenceInstitute/Generalized_Notation_Notation` at `v5.3.0`
-(`8db7dab691a9707854f7aa9622b3e2c269383332`) and declares the one
+which pins `ActiveInferenceInstitute/Generalized_Notation_Notation` at `v5.4.0`
+(`e2bba8ae2bb5c656558a59cfa5927229f3f4e436`) and declares the one
 specification this repository validates, `gnn/gaussian_agent.gnn.md`.
 
 The arm fetches that commit into its own cache, then runs the shared GNN-FEP
