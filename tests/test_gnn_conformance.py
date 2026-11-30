@@ -51,8 +51,8 @@ REQUIRED_SECTIONS = (
 CANONICAL_PIN = {
     "schema": "gnn-importer-pin/v1",
     "repository": "ActiveInferenceInstitute/Generalized_Notation_Notation",
-    "tag": "v5.3.0",
-    "commit": "8db7dab691a9707854f7aa9622b3e2c269383332",
+    "tag": "v5.4.0",
+    "commit": "e2bba8ae2bb5c656558a59cfa5927229f3f4e436",
 }
 
 
