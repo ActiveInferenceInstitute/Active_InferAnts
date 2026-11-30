@@ -194,6 +194,7 @@ MkDocs ([`mkdocs.yml`](mkdocs.yml)). Every document is indexed from
 | Use the APIs | [Knowledge API](docs/api/knowledge_api.md) · [MetaInformAnt API](docs/api/metainformant_api.md) |
 | Test and verify | [Testing Strategy](docs/testing/testing_strategy.md) |
 | Run the checks | [Run Guide](docs/RUN_GUIDE.md) (arms, lint surface, CI mapping) |
+| Read the manuscript | [Software methods and rendering](docs/manuscript/README.md) |
 | Find a document | [Documentation Index](docs/documentation-index.md) · [Gate metrics](docs/_generated/gate_metrics.md) |
 
 Build the site locally with `./run.sh docs` (or `mkdocs serve` for a live preview;
@@ -209,12 +210,15 @@ Get up and running with Active InferAnts in under 5 minutes:
 git clone https://github.com/ActiveInferenceInstitute/Active_InferAnts.git
 cd Active_InferAnts
 
-# Set up environment and run all implementations
+# Prepare directories and check requirements; install any missing toolchains before running
 python3 0_CONTEXT/Computer_Languages/master_controller.py setup
 python3 0_CONTEXT/Computer_Languages/master_controller.py run
 ```
 
 ### Option 2: Run Python Implementation Only
+
+Follow [Core Installation](#core-installation) before running this example.
+
 ```python
 # Basic Active Inference example
 from active_infer_ants import InferenceModel
@@ -262,24 +266,26 @@ python3 0_CONTEXT/Computer_Languages/master_controller.py status
 git clone https://github.com/ActiveInferenceInstitute/Active_InferAnts.git
 cd Active_InferAnts
 
-# Install Python dependencies
-pip install -r requirements.txt
-
-# Optional: Install development dependencies
-pip install -r requirements-dev.txt
+# Create an environment and install the package and its CLI
+python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install -e .
 ```
 
 ### Multi-Language Setup
 
-For full multi-language support, install the required compilers and interpreters:
+Check the required compilers and interpreters before running the multi-language
+implementations:
 
 ```bash
-# Use the automated setup script
+# Prepare directories and check dependencies
 python3 0_CONTEXT/Computer_Languages/master_controller.py setup
 
-# Or manually install language-specific dependencies
+# Report toolchain availability for all languages
 python3 0_CONTEXT/Computer_Languages/config_manager.py --all
 ```
+
+Install any missing toolchains needed by the languages you plan to run.
 
 ### Docker Installation
 

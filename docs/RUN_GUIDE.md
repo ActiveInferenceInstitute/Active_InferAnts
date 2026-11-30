@@ -57,17 +57,17 @@ full run into a skipped-parser run.
 No static type checker is configured in `pyproject.toml`, the dependency spec,
 or CI. Annotations are documentation, not a mypy/pyright gate.
 
-## Where CI runs each arm
+## Where the CI workflow defines each arm
 
 | Job key | Display name | Python | Arms |
 |---|---|---|---|
-| `test` | `test` matrix | 3.10, 3.11 | `setup`, `test-fast` |
+| `test` | `test` matrix | 3.12, 3.13, 3.14 | `setup`, `test-fast` |
 | `gnn-conformance` | `gnn conformance (pinned)` | 3.12 | `setup`, `lint`, `docs`, `test-fast`, `gnn` |
 
 The primary interpreter now installs once for lint, docs, ordinary tests and
 conformance, instead of provisioning the same project environment in two jobs.
-Older-interpreter compatibility jobs necessarily have independent environments;
-all resolve from the same lock. Lint and docs run only once, and no CI job runs
+Each compatibility matrix job has its own environment and resolves from the
+same lock. Lint and docs run only once, and no CI job runs
 `test-full` on top of its two constituent selections.
 
 Both job definitions use the exact composite action

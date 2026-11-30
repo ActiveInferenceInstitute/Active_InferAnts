@@ -3,8 +3,9 @@
 ## Prerequisites
 
 - Python 3.12+ (matching `pyproject.toml`)
-- NumPy, matplotlib, pandas, seaborn
-- PyMDP (`pip install pymdp`) only for the `pymdp_Ant_*` agents in `1_PREPARE/Things`
+- The package installation below provides its Python dependencies.
+- Install the `inferactively-pymdp` distribution only for the
+  PyMDP example in `1_PREPARE/Things`. Its import name is `pymdp`.
 
 ## Quick Start (Python package)
 
@@ -15,11 +16,10 @@ The installable `active_infer_ants` package is the supported entry point:
 git clone https://github.com/ActiveInferenceInstitute/Active_InferAnts.git
 cd Active_InferAnts
 
-# Install Python dependencies
-pip install -r requirements.txt
-
-# Optional: development environment (adds pytest, ruff, mkdocs)
-./run.sh setup
+# Create an environment and install the package and its CLI
+python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install -e .
 ```
 
 ```python
@@ -35,6 +35,9 @@ A CLI demo is also available after installing the package:
 ```bash
 active-inferants --iterations 100
 ```
+
+For development and documentation checks, use the locked setup in the
+[run guide](../RUN_GUIDE.md).
 
 ## Quick Start (multi-language orchestration)
 
