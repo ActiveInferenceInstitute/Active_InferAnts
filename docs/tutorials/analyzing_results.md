@@ -2,47 +2,26 @@
 
 Using 3_MEASURE tools for statistical analysis of simulation outputs.
 
-## Using SimulationSummary
+## Compute statistics
 
-```python
-from statistics import SimulationSummary
+The `3_MEASURE/statistics.py` module exports
+`EnhancedSimulationStatistics` for a tabular input with `category`,
+`type`, `energy`, `food_collected`, and `simulation_steps` columns.
+Use the category values `agents`, `food_sources`, and `nests`.
+The analyzer's `compute_summary()` method returns a `SimulationSummary`
+dataclass. Use `visualize(file_path)` to save a plot.
 
-# Load simulation data
-summary = SimulationSummary(data)
-summary.compute_statistics()
-summary.generate_plots()
-```
+The local module is named `statistics.py`. When loading it in a Python
+process that may also use the standard-library `statistics` module,
+load the repository file explicitly under a distinct module name.
 
-## Using CognitiveUtilities
+## Summarize structured records
 
-```python
-from cognitive_utilities import CognitiveUtilities
-
-cu = CognitiveUtilities(simulation_data)
-
-# Behavioral analysis
-behavior = cu.analyze_agent_behavior()
-# Returns: {agent_id: {total_distance, activity_levels}}
-
-# Cognitive load assessment
-load = cu.evaluate_cognitive_load()
-# Returns: {agent_id: load_score}
-
-# Decision support
-support = cu.generate_decision_support(agent_id="agent_1")
-# Returns: {behavior_analysis, cognitive_load, recommendations}
-
-# Visualization
-cu.visualize_behavior_metrics(behavior, save_path="metrics.png")
-cu.visualize_cognitive_load_distribution(load, save_path="load_dist.png")
-
-# Export
-summary = cu.summarize_cognitive_insights(behavior, load)
-cu.export_summary(summary,
-    json_path="results.json",
-    csv_path="results.csv",
-    excel_path="results.xlsx")
-```
+The `summarize_simulation` function in `3_MEASURE/summarize.py` accepts
+a mapping with `agents`, `food_sources`, `nests`, and `simulation_steps`.
+Adapt your collected records to the `SimulationData` schema defined in
+that module. Use `save_summary_to_file` or `save_summary_to_csv` to save
+the returned summary.
 
 ## Using CategoryTheoryAnalyzer
 
