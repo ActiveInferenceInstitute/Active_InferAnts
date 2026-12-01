@@ -2,7 +2,7 @@
 
 **A Multi-Language Active Inference Framework for Advanced AI Research and Applications**
 
-[![License: CC BY-NC-ND 4.0](https://img.shields.io/badge/License-CC%20BY--NC--ND%204.0-lightgrey.svg)](https://creativecommons.org/licenses/by-nc-nd/4.0/)
+[![License: CC BY 4.0](https://img.shields.io/badge/License-CC%20BY%204.0-lightgrey.svg)](https://creativecommons.org/licenses/by/4.0/)
 [![Python 3.12+](https://img.shields.io/badge/python-3.12+-blue.svg)](https://www.python.org/downloads/)
 [![Multi-Language](https://img.shields.io/badge/languages-50-green.svg)](#multi-language-support)
 [![Active Inference](https://img.shields.io/badge/AI-Active_Inference-purple.svg)](https://en.wikipedia.org/wiki/Active_inference)
@@ -886,15 +886,14 @@ Contributors are recognized through:
 
 ## 📄 License
 
-**Active InferAnts** is licensed under the [Creative Commons Attribution-NonCommercial-NoDerivatives 4.0 International (CC BY-NC-ND 4.0)](LICENSE) license. This license allows you to:
+**Active InferAnts** is licensed under the [Creative Commons Attribution 4.0 International (CC BY 4.0)](LICENSE) license, the Active Inference Institute's standard license for open materials. This license allows you to:
 
-- ✅ **Share**: Copy and redistribute the material in any medium or format for **non-commercial purposes only**
-- ✅ **Attribution**: You must give appropriate credit, provide a link to the license, and indicate if changes were made
+- ✅ **Share**: Copy and redistribute the material in any medium or format
+- ✅ **Adapt**: Remix, transform, and build upon the material for any purpose, including commercial use
 
-### Restrictions
+### Conditions
 
-- ❌ **No Commercial Use**: You may not use the material for commercial purposes
-- ❌ **No Derivatives**: You may not remix, transform, or build upon the material
+- ⚠️ **Attribution**: You must give appropriate credit, provide a link to the license, and indicate if changes were made
 - ❌ **No Additional Restrictions**: You may not apply legal terms or technological measures that legally restrict others from doing anything the license permits
 
 ### Attribution Requirements
@@ -909,7 +908,7 @@ When using or sharing this work, you must:
 ### Example Attribution
 
 ```
-"Active InferAnts" by Active Inference Institute (@docxology unless otherwise specified) is licensed under CC BY-NC-ND 4.0
+"Active InferAnts" by Active Inference Institute (@docxology unless otherwise specified) is licensed under CC BY 4.0
 ```
 
 ### Third-Party Licenses
@@ -919,7 +918,7 @@ This project includes components with the following licenses:
 - **Multi-Language Runtimes**: Respective language runtime licenses
 - **Database Components**: PostgreSQL (PostgreSQL License), MongoDB (SSPL), etc.
 
-**Important Note**: The CC BY-NC-ND 4.0 license applies to the Active InferAnts framework and documentation. Third-party components may have different licenses that allow more permissive use. Always check individual component licenses for redistribution rights.
+**Important Note**: The CC BY 4.0 license applies to the Active InferAnts framework and documentation. Third-party components may have different licenses that allow more permissive use. Always check individual component licenses for redistribution rights.
 
 For detailed license information, see [LICENSE](LICENSE) and the [contribution guide](docs/guides/contributing.md) for third-party component notes.
 
