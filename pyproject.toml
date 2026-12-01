@@ -8,7 +8,7 @@ version = "1.0.0"
 description = "Multi-language Active Inference framework for advanced AI research and applications."
 readme = "README.md"
 requires-python = ">=3.12"
-license = { text = "CC BY-NC-ND 4.0" }
+license = { text = "CC-BY-4.0" }
 authors = [{ name = "Active Inference Institute" }]
 dependencies = [
     "numpy>=1.24.0",
