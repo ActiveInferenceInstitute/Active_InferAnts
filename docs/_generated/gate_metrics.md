@@ -4,24 +4,22 @@
 > Refresh counts with `python scripts/docgen/gate_metrics.py --refresh-counts`;
 > `docs` fails when counts go stale. `--write` separately remeasures arms.
 
-Measured 2026-11-12 on Darwin arm64, Python 3.12.16, one run per arm,
+Measured 2026-12-02 on Linux x86_64, Python 3.12.15, one run per arm,
 with the arms executed through `./run.sh` exactly as CI executes them.
 Wall time is the arm's own wall clock, so it includes interpreter
 startup and the arm's subprocesses.
-
-Inventory refreshed 2026-11-27; the arm measurements and baseline retain their original provenance.
 
 ## Current arms
 
 | Arm | Wall time | Exit | Last line |
 |---|---:|---:|---|
-| `./run.sh lint` | 0.67 s | 0 | All checks passed! |
-| `./run.sh test-fast` | 2.19 s | 0 | 31 passed, 7 deselected, 2 warnings in 1.54s |
-| `./run.sh test-full` | 3.44 s | 0 | 38 passed, 2 warnings in 2.71s |
-| `./run.sh docs` | 6.29 s | 0 | docs: site built, relative links checked, generated files current |
-| `./run.sh gnn` | 3.24 s | 0 | 7 passed, 31 deselected, 1 warning in 1.81s |
+| `./run.sh lint` | 0.76 s | 0 | All checks passed! |
+| `./run.sh test-fast` | 13.31 s | 0 | 188 passed, 7 deselected, 5 warnings in 11.42s |
+| `./run.sh test-full` | 14.72 s | 0 | 195 passed, 5 warnings in 12.91s |
+| `./run.sh docs` | 20.84 s | 0 | docs: site built, relative links checked, generated files current |
+| `./run.sh gnn` | 7.69 s | 0 | 7 passed, 188 deselected, 1 warning in 5.19s |
 
-`./run.sh gate` runs lint, test-fast, docs and gnn: 12.39 s of
+`./run.sh gate` runs lint, test-fast, docs and gnn: 42.60 s of
 measured arm time. `test-full` is a superset used on its own (it adds the
 gnn-marked module to test-fast), so nothing is run twice by the gate.
 
@@ -29,16 +27,16 @@ gnn-marked module to test-fast), so nothing is run twice by the gate.
 
 | Selection | Tests |
 |---|---:|
-| `pytest -m "not gnn"` (test-fast) | 274 |
+| `pytest -m "not gnn"` (test-fast) | 188 |
 | `pytest -m gnn` (gnn) | 7 |
-| `pytest` (test-full) | 281 |
+| `pytest` (test-full) | 195 |
 
 ## Repository inventory
 
 | Fact | Value |
 |---|---:|
-| Tracked Python files | 293 |
-| Tracked Markdown files | 7286 |
+| Tracked Python files | 276 |
+| Tracked Markdown files | 2360 |
 | Markdown files under `docs/` | 94 |
 
 ## Out of scope
@@ -51,7 +49,7 @@ what the same rule selection reports on them, measured with the metrics:
 | Tree | `ruff check` under the gate's rules |
 |---|---|
 | `0_CONTEXT/` | Found 8803 errors. |
-| `1_PREPARE/` | Found 371 errors. |
+| `1_PREPARE/` | Found 321 errors. |
 | `9_OTHER/` | Found 220 errors. |
 
 ## Pre-change baseline
@@ -76,27 +74,27 @@ distribution; no hosted-CI speedup is inferred.
     "docs": {
       "detail": "docs: site built, relative links checked, generated files current",
       "exit": 0,
-      "seconds": 6.29
+      "seconds": 20.84
     },
     "gnn": {
-      "detail": "7 passed, 31 deselected, 1 warning in 1.81s",
+      "detail": "7 passed, 188 deselected, 1 warning in 5.19s",
       "exit": 0,
-      "seconds": 3.24
+      "seconds": 7.69
     },
     "lint": {
       "detail": "All checks passed!",
       "exit": 0,
-      "seconds": 0.67
+      "seconds": 0.76
     },
     "test-fast": {
-      "detail": "31 passed, 7 deselected, 2 warnings in 1.54s",
+      "detail": "188 passed, 7 deselected, 5 warnings in 11.42s",
       "exit": 0,
-      "seconds": 2.19
+      "seconds": 13.31
     },
     "test-full": {
-      "detail": "38 passed, 2 warnings in 2.71s",
+      "detail": "195 passed, 5 warnings in 12.91s",
       "exit": 0,
-      "seconds": 3.44
+      "seconds": 14.72
     }
   },
   "baseline": {
@@ -138,19 +136,18 @@ distribution; no hosted-CI speedup is inferred.
   },
   "counts": {
     "docs_markdown": 94,
-    "tests_fast": 274,
-    "tests_full": 281,
+    "tests_fast": 188,
+    "tests_full": 195,
     "tests_gnn": 7,
-    "tracked_markdown": 7286,
-    "tracked_python": 293
+    "tracked_markdown": 2360,
+    "tracked_python": 276
   },
-  "host": "Darwin arm64, Python 3.12.16",
-  "inventory_recorded": "2026-11-27",
+  "host": "Linux x86_64, Python 3.12.15",
   "out_of_scope": {
     "0_CONTEXT": "Found 8803 errors.",
-    "1_PREPARE": "Found 371 errors.",
+    "1_PREPARE": "Found 321 errors.",
     "9_OTHER": "Found 220 errors."
   },
-  "recorded": "2026-11-12"
+  "recorded": "2026-12-02"
 }
 -->
