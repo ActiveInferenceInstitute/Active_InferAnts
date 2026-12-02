@@ -24,26 +24,9 @@ AIME, Active Inference Institute, Albarracin, Clippinger, Fields, Friston, Fulle
 
 DARPA, FLI, IARPA, NIH, NIST, NSF, SAM.gov, Templeton
 
-## Using FieldSHIFT-2
+## FieldSHIFT-2 research artifacts
 
-For domain-shifting dissertations, use the pipeline at `1_PREPARE/Methods/Research/FieldSHIFT-2/`:
-
-```bash
-cd 1_PREPARE/Methods/Research/FieldSHIFT-2
-
-# Configure domains
-python3 config.py
-
-# Generate shift mappings
-python3 shift_domains.py
-
-# Generate dissertation
-python3 dissertation_generator.py
-
-# Translate to 24 languages
-python3 dissertation_translation.py
-
-# Evaluate
-python3 dissertation_entity_evaluation.py
-python3 dissertation_grant_evaluator.py
-```
+FieldSHIFT-2 has a separate workflow for domain-shifted dissertations and
+their evaluation against grant summaries. The
+[research workflow guide](../guides/research_workflow.md#fieldshift-2-pipeline)
+links to its scripts, archived artifacts, and execution requirements.
