@@ -4,19 +4,16 @@ Using FieldSHIFT-2 and grant generation tools for Active Inference research.
 
 ## FieldSHIFT-2 Pipeline
 
-Domain-shifting dissertation framework at `1_PREPARE/Methods/Research/FieldSHIFT-2/`:
+The [FieldSHIFT-2 framework overview](https://github.com/ActiveInferenceInstitute/Active_InferAnts/blob/main/1_PREPARE/Methods/Research/FieldSHIFT-2/FieldSHIFT-2.md)
+describes the domain-shifting, dissertation, evaluation, translation, and
+analysis stages. The [research source tree](https://github.com/ActiveInferenceInstitute/Active_InferAnts/tree/main/1_PREPARE/Methods/Research/FieldSHIFT-2)
+contains the scripts, input corpora, and archived outputs.
 
-| Stage | Script | Description |
-|-------|--------|-------------|
-| 1 | `config.py` | Domain definitions and parameters |
-| 2 | `shift_domains.py` | Domain shift mappings |
-| 3 | `dissertation_generator.py` | Text generation |
-| 4 | `dissertation_outline_generator.py` | Outline generation |
-| 5 | `dissertation_explainer.py` | Explanation module |
-| 6 | `dissertation_improver.py` | Iterative improvement |
-| 7 | `dissertation_translation.py` | 24-language translation |
-| 8 | `dissertation_entity_evaluation.py` | Entity evaluation |
-| 9 | `dissertation_grant_evaluator.py` | Grant evaluation |
+The repository's [validation guide](../RUN_GUIDE.md) documents the local gate.
+The FieldSHIFT-2 preservation tests check existing-output handling with
+fixtures. Running the research scripts requires a separate scientific
+environment and configured corpus paths. Provider-backed stages also require
+credentials.
 
 ## Grant Generation
 
