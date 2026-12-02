@@ -26,7 +26,6 @@ DARPA, FLI, IARPA, NIH, NIST, NSF, SAM.gov, Templeton
 
 ## FieldSHIFT-2 research artifacts
 
-FieldSHIFT-2 has a separate workflow for domain-shifted dissertations and
-their evaluation against grant summaries. The
-[research workflow guide](../guides/research_workflow.md#fieldshift-2-pipeline)
-links to its scripts, archived artifacts, and execution requirements.
+FieldShifter maintains the separate workflow for cross-domain drafting and
+evaluation against grant summaries. The [research workflow guide](../guides/research_workflow.md#fieldshift-2-pipeline)
+links to the standalone repository and the public archive.

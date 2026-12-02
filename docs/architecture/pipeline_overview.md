@@ -32,8 +32,10 @@ Agent definitions, utilities, configuration, and research methods.
 | `Things/` | `ActiveNestmate`, `ActiveColony`, `Thing` base class, PyMDP agents |
 | `General/` | CogSec, Cryptography, DigitalTwin, Pheromones, Networking |
 | `Utils/` | Security mesh, vault adapter, quantum security, encryption |
-| `Methods/` | Research methods, grant generation, FieldSHIFT-2, theory translation |
+| `Methods/` | Research methods, grant generation, theory translation |
 | `configs/` | Simulation configuration files |
+
+The [research workflow guide](../guides/research_workflow.md#fieldshift-2-pipeline) links to the standalone FieldShifter project and the historical FieldSHIFT-2 archive.
 
 ### Phase 2: Operate (`2_OPERATE/`)
 

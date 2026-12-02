@@ -7,7 +7,7 @@ Data preparation, configuration management, research methods, agent implementati
 | Directory | Description |
 |---|---|
 | `General/` | Core Active Inference algorithms and general-purpose preparation |
-| `Methods/` | Research methods, grant writing, FieldSHIFT domain translation, theory translation |
+| `Methods/` | Research methods, grant writing, theory translation |
 | `Things/` | Agent implementations, digital twins, and PyMDP-based entities |
 | `Utils/` | Security, compression, hashing, and general-purpose utilities |
 | `configs/` | Configuration management for simulation parameters |
@@ -23,7 +23,7 @@ Data preparation, configuration management, research methods, agent implementati
 
 ## Key Components
 
-- **FieldSHIFT-2**: Domain-shifting dissertation framework with 24-language translations
+- [FieldSHIFT-2 migration](Methods/Research/FieldSHIFT-2/README.md) routes to the standalone FieldShifter workflow and the public archive.
 - **Research Fonds**: Archival fonds with 17 entity profiles and 8 funding agencies
 - **Grant Methods**: Automated grant proposal generation pipeline
 

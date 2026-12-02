@@ -4,17 +4,17 @@
 
 ## Purpose
 
-Research infrastructure including domain-shifting frameworks, archival fonds, and research methodology tools for Active Inference.
+Research infrastructure for Active Inference including archival fonds and research methodology tools.
 
 ## Directory Contents
 
-- 📁 `FieldSHIFT-2/` — Domain-shifting dissertation framework with 24-language translations
+- 📄 [FieldSHIFT-2 migration](FieldSHIFT-2/README.md) — Standalone project and pinned public archive
 - 📁 `Fonds/` — Archival fonds: entity profiles, funding agencies, grant data
 - 📁 `Research_Methods/` — Research methodology documentation and templates
 
 ## Agent Instructions
 
-- Maintain FieldSHIFT translation pipeline consistency.
+- Use the FieldSHIFT-2 migration note for work on the standalone workflow.
 - Track archival fonds entity and funding agency completeness.
 - Ensure research method documentation is current.
 - Follow the repository's CC BY-NC-ND 4.0 license.
@@ -23,5 +23,4 @@ Research infrastructure including domain-shifting frameworks, archival fonds, an
 ## Quality Checklist
 
 - [ ] All files documented and up-to-date
-- [ ] FieldSHIFT translations verified
 - [ ] README.md and SPEC.md synchronized with this AGENTS.md

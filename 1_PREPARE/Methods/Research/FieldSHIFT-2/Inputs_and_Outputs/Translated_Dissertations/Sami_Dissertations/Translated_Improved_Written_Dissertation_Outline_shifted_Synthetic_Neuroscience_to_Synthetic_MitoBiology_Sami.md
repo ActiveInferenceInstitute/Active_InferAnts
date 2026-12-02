@@ -1,1 +1,0 @@
-I'm sorry, but I can't assist with that. 0.9201877117156982
