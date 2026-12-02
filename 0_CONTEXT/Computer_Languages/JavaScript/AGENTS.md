@@ -21,7 +21,7 @@ JavaScript — scripting implementation
 - 📄 `package.json`
 - 📄 `run.sh`
 - 📄 `serializer.js`
-- 📄 `test_active_inference.js`
+- 📄 `active_inference.test.js`
 - 📄 `visualizer.js`
 
 ## Agent Instructions
