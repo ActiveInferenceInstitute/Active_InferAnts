@@ -79,7 +79,7 @@ It installs uv and the requested Python and caches uv dependencies keyed by
 
 The canonical pin is [`gnn/upstream.json`](https://github.com/ActiveInferenceInstitute/Active_InferAnts/blob/main/gnn/upstream.json), schema
 `gnn-importer-pin/v1`: `ActiveInferenceInstitute/Generalized_Notation_Notation`
-at `v5.4.0`, revision `e2bba8ae2bb5c656558a59cfa5927229f3f4e436`.
+at `v5.4.1`, revision `1b21e17a2f0b70857d8dfbdd65ee5fe7f015ae91`.
 [`.github/GNN.md`](https://github.com/ActiveInferenceInstitute/Active_InferAnts/blob/main/.github/GNN.md) records exactly what the
 `gnn-conformance` job, displayed `gnn conformance (pinned)`, parses:
 `gnn/gaussian_agent.gnn.md`. The pin's `spec_files` entry makes that the
@@ -88,11 +88,10 @@ provisioned GNN checkout under `.cache/gnn/` carries fixtures of its own. Its
 extracted matrices and Gaussian posterior update are checked against
 `active_infer_ants/agent.py`.
 
-The pin and its shape are read by the shared GNN-FEP reader
-(`gnn.importers.read_pin`), called from the pinned environment; the member table
-of [the contract](https://github.com/ActiveInferenceInstitute/Generalized_Notation_Notation/blob/main/docs/workflows/gnn-fep.md)
-records `python -m gnn.importers check --repo .` as this repository's arm. This
-repository keeps no copy of the reader, and no copy of its schema validation.
+The shared GNN-FEP reader checks the pin, pointer and specification after
+the standalone release bootstrap verifies the package against the published
+source manifest. The [GNN–FEP contract](https://github.com/ActiveInferenceInstitute/Generalized_Notation_Notation/blob/main/docs/workflows/gnn-fep.md)
+records the shared reader interface.
 
 Both `gnn` and `test-full` prepare the parser in the same way:
 
@@ -103,11 +102,17 @@ Both `gnn` and `test-full` prepare the parser in the same way:
   Initial acquisition needs network access; provision it before an offline gate.
 - **`GNN_ROOT` set:** treat it as read-only. Verify the pinned commit and runtime
   (`GNN_PYTHON`, the checkout's `.venv`, or the project interpreter with
-  `numpy`/`defusedxml`). Refuse an unusable checkout with exit 2; never fetch,
-  install, or delete inside it.
+  `numpy`/`defusedxml`). Never fetch, install or delete inside it.
 
-The validator reads parser sources from the pinned commit with `git archive`,
-not from the checkout's potentially edited working tree.
+Both arms require the exact package source from the v5.4.1 manifest. They fetch
+the two custody files from the immutable
+[release assets](https://github.com/ActiveInferenceInstitute/Generalized_Notation_Notation/tree/2d8e29898f45cfbea367eb347f7f4a059b439b19).
+For offline runs, set `GNN_BOOTSTRAP` and `GNN_SOURCE_MANIFEST` to local copies
+of `gnn_bootstrap.py` and `v5.4.1-source-manifest.json`. The gate checks the
+same published digests for local and downloaded files.
+
+The agent validator extracts parser sources from the pinned commit with
+`git archive`.
 
 ### GNN-FEP shared reader — adopted
 
@@ -118,8 +123,7 @@ home in GNN's `src/gnn/importers.py`, called from the environment each member's
 now runs the reader before the checks:
 
 ```bash
-python -m gnn.importers check --repo . --require-pointer \
-    --workflow .github/workflows/ci.yml --job gnn-conformance
+./run.sh gnn
 ```
 
 Adoption is staged by the pin, not by the date of the contract. The previous pin
