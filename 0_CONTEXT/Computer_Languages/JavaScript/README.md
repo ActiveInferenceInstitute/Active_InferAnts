@@ -19,9 +19,11 @@ The implementation includes:
 
 ## Installation
 
+Use a supported Node.js LTS release such as 22, 24, or 26.
+
 ```bash
-# Install dependencies
-npm install
+# Install the committed dependency set
+npm ci
 
 # Run the ant colony demo
 npm run demo
