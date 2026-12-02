@@ -25,7 +25,7 @@ and expected free energy-based policy selection.
 - `config.js` — Source implementation
 - `logger.js` — Source implementation
 - `serializer.js` — Source implementation
-- `test_active_inference.js` — Source implementation
+- `active_inference.test.js` — Source implementation
 - `visualizer.js` — Source implementation
 - `run.sh` — Execution script (handles compilation if needed)
 - `README.md` — Usage documentation and requirements
