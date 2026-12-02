@@ -17,7 +17,7 @@ Active Inference and Active InferAnts terminology.
 | **Precision** | Inverse variance; higher precision = more confidence in predictions |
 | **BOLTS** | Business, Operations, Legal, Technical, Social framework |
 | **P3IF** | Privacy, Policy, and Procedure Integration Framework |
-| **FieldSHIFT** | Domain-shifting framework for cross-disciplinary analysis |
+| **FieldSHIFT** | Cross-domain methods maintained in FieldShifter. [Migration and historical archive](../guides/research_workflow.md#fieldshift-2-pipeline) |
 | **Catechism** | Structured question-answer template for grant proposals |
 | **Fonds** | Archival term for a body of records from a single source |
 | **InferAnt** | An Active Inference agent in the framework |

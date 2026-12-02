@@ -4,11 +4,11 @@
 
 ## Overview
 
-Research methods, domain-shifting frameworks, archival fonds, and structured analysis tools.
+Research methods, archival fonds, and structured analysis tools.
 
 ## Structure
 
-- 📁 `FieldSHIFT-2/`
+- 📄 [FieldSHIFT-2 migration](FieldSHIFT-2/README.md)
 - 📁 `Fonds/`
 - 📁 `Research_Methods/`
 - 📄 `AGENTS.md`

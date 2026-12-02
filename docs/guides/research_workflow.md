@@ -1,19 +1,17 @@
 # Research Workflow
 
-Using FieldSHIFT-2 and grant generation tools for Active Inference research.
+Research methods and grant generation tools for Active Inference.
 
 ## FieldSHIFT-2 Pipeline
 
-The [FieldSHIFT-2 framework overview](https://github.com/ActiveInferenceInstitute/Active_InferAnts/blob/main/1_PREPARE/Methods/Research/FieldSHIFT-2/FieldSHIFT-2.md)
-describes the domain-shifting, dissertation, evaluation, translation, and
-analysis stages. The [research source tree](https://github.com/ActiveInferenceInstitute/Active_InferAnts/tree/main/1_PREPARE/Methods/Research/FieldSHIFT-2)
-contains the scripts, input corpora, and archived outputs.
+FieldShifter maintains the standalone domain-shifting, writing, evaluation,
+translation, and corpus analysis workflow. Repository access requires an
+authorized GitHub account. [FieldShifter](https://github.com/ActiveInferenceInstitute/FieldShifter)
 
-The repository's [validation guide](../RUN_GUIDE.md) documents the local gate.
-The FieldSHIFT-2 preservation tests check existing-output handling with
-fixtures. Running the research scripts requires a separate scientific
-environment and configured corpus paths. Provider-backed stages also require
-credentials.
+The original FieldSHIFT-2 source, inputs, and outputs remain available in
+the pinned public Git tree. [Historical FieldSHIFT-2 archive](https://github.com/ActiveInferenceInstitute/Active_InferAnts/tree/28a9a820fd61cc1191e72ceefad50a2c12f0bba9/1_PREPARE/Methods/Research/FieldSHIFT-2)
+
+The [validation guide](../RUN_GUIDE.md) describes the Active InferAnts gate.
 
 ## Grant Generation
 
