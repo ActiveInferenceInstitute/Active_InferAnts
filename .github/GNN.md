@@ -4,18 +4,19 @@
 `.github/workflows/ci.yml`; it runs the single gate arm `./run.sh gnn`
 (documented in [`../docs/RUN_GUIDE.md`](../docs/RUN_GUIDE.md#the-gnn-arm)).
 It reads the pin record `gnn/upstream.json` (schema `gnn-importer-pin/v1`),
-which pins `ActiveInferenceInstitute/Generalized_Notation_Notation` at `v5.4.0`
-(`e2bba8ae2bb5c656558a59cfa5927229f3f4e436`) and declares the one
+which pins `ActiveInferenceInstitute/Generalized_Notation_Notation` at `v5.4.1`
+(`1b21e17a2f0b70857d8dfbdd65ee5fe7f015ae91`) and declares the one
 specification this repository validates, `gnn/gaussian_agent.gnn.md`.
 
-The arm fetches that commit into its own cache, then runs the shared GNN-FEP
-reader from that cache as `python -m gnn.importers check --repo .`, so the pin,
-its shape and the specification's syntax are validated by the reader the pinned
-revision ships, not by a copy kept here. It then runs
+The arm fetches that commit into its own cache. The published standalone
+bootstrap checks the exact package against the v5.4.1 source manifest before
+the shared reader validates the pin, pointer and specification. The bootstrap
+and manifest use independent SHA-256 digests fixed in `run.sh`. It then runs
 `scripts/validate_gnn_spec.py` and `python -m pytest -q -m gnn` (the
 `gnn`-marked module `tests/test_gnn_conformance.py`). A `GNN_ROOT` supplied by
-the caller is read-only: the arm verifies that checkout and refuses (exit 2)
-instead of fetching, installing or deleting inside it. The script extracts
+the caller is read-only: the arm checks it without fetching, installing or
+deleting inside it. The package source must match the published manifest.
+The script extracts
 `gnn/gaussian_agent.gnn.md` with the extractor from the pinned commit and
 checks the extracted matrices against the framework agent in
 `active_infer_ants`; the tests assert the pin record through the shared reader,

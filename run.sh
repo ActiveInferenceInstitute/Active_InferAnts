@@ -97,6 +97,7 @@ test_fast() {
 
 test_full() {
     prepare_gnn
+    gnn_reader
     section "test-full: pytest"
     "$PY" -m pytest -q
 }
@@ -172,6 +173,10 @@ provision_owned_gnn_cache() {
         https://github.com/ActiveInferenceInstitute/Generalized_Notation_Notation.git
     # A pin that no longer resolves upstream fails here rather than skipping.
     git -C "$target" fetch --depth 1 origin "$commit" "refs/tags/$tag:refs/tags/$tag"
+    if [ "$(git -C "$target" rev-parse "refs/tags/$tag^{commit}")" != "$commit" ]; then
+        echo "gnn: release tag $tag does not resolve to $commit" >&2
+        return 2
+    fi
     git -C "$target" checkout --quiet --detach "$commit"
     "$PY" -m venv "$target/.venv"
     # numpy/defusedxml for the extractor, PyYAML for the specification parser
@@ -193,14 +198,11 @@ prepare_gnn() {
     export GNN_ROOT
 }
 
-# The shared reader from the GNN-FEP contract, called from the environment the
-# arm already built: the pinned checkout supplies the module and the parser, so
-# this repository carries no copy of either. `python -m gnn.importers check
-# --repo .` is the arm the GNN-FEP member table records for this repository; the
-# pointer flags are added because `.github/GNN.md` names the pin, the revision,
-# this workflow and this job key (GNN-FEP migration step 1).
-gnn_reader() {
-    local python
+# The standalone producer bootstrap must verify the checkout before it imports
+# any GNN code. The immutable asset commit and hashes identify the release
+# inputs independently of the checkout being checked.
+gnn_reader() (
+    local python release_assets bootstrap manifest trusted_dir
     if [ -n "${GNN_PYTHON:-}" ]; then
         python=$GNN_PYTHON
     elif [ -x "$GNN_ROOT/.venv/bin/python" ]; then
@@ -208,11 +210,45 @@ gnn_reader() {
     else
         python=$PY
     fi
-    section "gnn: importers check (shared reader at the pinned revision)"
-    PYTHONPATH="$GNN_ROOT/src${PYTHONPATH:+:$PYTHONPATH}" \
-        "$python" -m gnn.importers check --repo . --require-pointer \
-        --workflow .github/workflows/ci.yml --job gnn-conformance
-}
+    release_assets=https://raw.githubusercontent.com/ActiveInferenceInstitute/Generalized_Notation_Notation/2d8e29898f45cfbea367eb347f7f4a059b439b19
+    trusted_dir=$(mktemp -d "${TMPDIR:-/tmp}/ants-gnn-custody.XXXXXX")
+    trap 'rm -rf -- "$trusted_dir"' EXIT
+    bootstrap=${GNN_BOOTSTRAP:-$trusted_dir/gnn_bootstrap.py}
+    manifest=${GNN_SOURCE_MANIFEST:-$trusted_dir/v5.4.1-source-manifest.json}
+    if [ -z "${GNN_BOOTSTRAP:-}" ]; then
+        curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+            "$release_assets/gnn_bootstrap.py" --output "$bootstrap"
+    fi
+    if [ -z "${GNN_SOURCE_MANIFEST:-}" ]; then
+        curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+            "$release_assets/v5.4.1-source-manifest.json" --output "$manifest"
+    fi
+    section "gnn: importers check (qualified release source)"
+    "$python" -I - "$bootstrap" "$manifest" "$GNN_ROOT/src" <<'PY'
+import hashlib
+import sys
+from pathlib import Path
+from types import ModuleType
+
+bootstrap, manifest, source = (Path(value).resolve() for value in sys.argv[1:])
+code = bootstrap.read_bytes()
+bootstrap_sha256 = "e04e9114c860a622f26ee8d323ac44b77c6484f5a29bdc7654fb298a9b58c3b2"
+manifest_sha256 = "6b6063e2e97df281ea19c7027921f1cead905ce18bd5ba6fc8ef32e3c8276a0f"
+if hashlib.sha256(code).hexdigest() != bootstrap_sha256:
+    raise SystemExit("gnn: bootstrap SHA-256 does not match the reviewed release")
+sys.path.insert(0, str(source))
+reader = ModuleType("_ants_gnn_bootstrap")
+reader.__file__ = str(bootstrap)
+sys.modules[reader.__name__] = reader
+exec(compile(code, str(bootstrap), "exec"), reader.__dict__)
+raise SystemExit(reader.main([
+    "check", "--repo", ".", "--require-pointer", "--workflow", ".github/workflows/ci.yml",
+    "--job", "gnn-conformance", "--origin-mode", "source", "--package-root", str(source / "gnn"),
+    "--expected-tag", "v5.4.1", "--source-manifest", str(manifest),
+    "--source-manifest-sha256", manifest_sha256,
+]))
+PY
+)
 
 gnn() {
     prepare_gnn
