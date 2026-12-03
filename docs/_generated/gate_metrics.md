@@ -13,13 +13,13 @@ startup and the arm's subprocesses.
 
 | Arm | Wall time | Exit | Last line |
 |---|---:|---:|---|
-| `./run.sh lint` | 0.76 s | 0 | All checks passed! |
-| `./run.sh test-fast` | 13.31 s | 0 | 188 passed, 7 deselected, 5 warnings in 11.42s |
-| `./run.sh test-full` | 14.72 s | 0 | 195 passed, 5 warnings in 12.91s |
-| `./run.sh docs` | 20.84 s | 0 | docs: site built, relative links checked, generated files current |
-| `./run.sh gnn` | 7.69 s | 0 | 7 passed, 188 deselected, 1 warning in 5.19s |
+| `./run.sh lint` | 0.82 s | 0 | All checks passed! |
+| `./run.sh test-fast` | 15.98 s | 0 | 188 passed, 7 deselected, 5 warnings in 14.08s |
+| `./run.sh test-full` | 17.61 s | 0 | 195 passed, 5 warnings in 15.37s |
+| `./run.sh docs` | 28.05 s | 0 | docs: site built, relative links checked, generated files current |
+| `./run.sh gnn` | 8.07 s | 0 | 7 passed, 188 deselected, 1 warning in 5.53s |
 
-`./run.sh gate` runs lint, test-fast, docs and gnn: 42.60 s of
+`./run.sh gate` runs lint, test-fast, docs and gnn: 52.92 s of
 measured arm time. `test-full` is a superset used on its own (it adds the
 gnn-marked module to test-fast), so nothing is run twice by the gate.
 
@@ -74,27 +74,27 @@ distribution; no hosted-CI speedup is inferred.
     "docs": {
       "detail": "docs: site built, relative links checked, generated files current",
       "exit": 0,
-      "seconds": 20.84
+      "seconds": 28.05
     },
     "gnn": {
-      "detail": "7 passed, 188 deselected, 1 warning in 5.19s",
+      "detail": "7 passed, 188 deselected, 1 warning in 5.53s",
       "exit": 0,
-      "seconds": 7.69
+      "seconds": 8.07
     },
     "lint": {
       "detail": "All checks passed!",
       "exit": 0,
-      "seconds": 0.76
+      "seconds": 0.82
     },
     "test-fast": {
-      "detail": "188 passed, 7 deselected, 5 warnings in 11.42s",
+      "detail": "188 passed, 7 deselected, 5 warnings in 14.08s",
       "exit": 0,
-      "seconds": 13.31
+      "seconds": 15.98
     },
     "test-full": {
-      "detail": "195 passed, 5 warnings in 12.91s",
+      "detail": "195 passed, 5 warnings in 15.37s",
       "exit": 0,
-      "seconds": 14.72
+      "seconds": 17.61
     }
   },
   "baseline": {
