@@ -6,8 +6,9 @@ Deploying the Knowledge API and MetaInformAnt API.
 
 Build from the repository root. The Dockerfile pins the Python base and uv
 builder by image digest. The API packages and optional storage clients come
-from `uv.lock` with the `api` extra. The builder verifies its setuptools wheel
-separately and copies only the finished virtual environment into the image.
+from `uv.lock` with the `api` extra. The image replaces the base pip with a
+hash-verified wheel. The builder verifies its setuptools wheel separately and
+copies only the finished virtual environment into the runtime stage.
 
 ```bash
 docker build -t active-inferants .
