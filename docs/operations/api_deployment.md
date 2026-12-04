@@ -2,18 +2,47 @@
 
 Deploying the Knowledge API and MetaInformAnt API.
 
-## Prerequisites
+## Container deployment
+
+Build from the repository root. The Dockerfile pins the Python base and uv
+builder by image digest. The API packages and optional storage clients come
+from `uv.lock` with the `api` extra. The image replaces the base pip with a
+hash-verified wheel. The builder verifies its setuptools wheel separately and
+copies only the finished virtual environment into the runtime stage.
 
 ```bash
-pip install -r requirements.txt
+docker build -t active-inferants .
+docker run --rm -p 127.0.0.1:8000:8000 active-inferants
 ```
 
-Both services also depend on the optional `[api]` extras for the multi-database
-backends (`pymongo`, `redis`, `elasticsearch`, `neo4j`, `motor`, `aioredis`):
+The image runs the Knowledge API by default. To run MetaInformAnt instead,
+override the command with `uvicorn 6_API.MetaInformAnt_API:app --host 0.0.0.0
+--port 8001` and publish port 8001. Set the service's API key and database
+variables before publishing either port.
+
+Record the image ID and architecture when qualifying a build. Collect package
+versions from that same image for the OS, system pip, and Python application
+dependency advisory scan.
 
 ```bash
-pip install -e ".[api]"
+docker image inspect --format '{{.Id}} {{.Os}}/{{.Architecture}}' active-inferants
+docker run --rm active-inferants dpkg-query -W
+docker run --rm active-inferants /usr/local/bin/python -m pip --version
+docker run --rm active-inferants python -c 'from importlib.metadata import distributions; print("\n".join(sorted(f"{p.name}=={p.version}" for p in distributions())))'
 ```
+
+## Local installation
+
+Use Python 3.12 and the uv version documented in the [run guide](../RUN_GUIDE.md).
+Install the same locked runtime packages from the repository root.
+
+```bash
+uv sync --locked --no-dev --extra api
+```
+
+`requirements.txt` lists supported ranges for compatibility pip installs and
+also includes benchmarking dependencies. The image uses the reviewed
+`uv.lock` and the `api` extra for its deployment dependencies.
 
 ## Database Setup
 
@@ -34,17 +63,15 @@ succeed in the primary database and a warning is logged.
 
 ## Running
 
-```bash
-cd 6_API
+Run either command from the repository root.
 
+```bash
 # Knowledge API
-uvicorn Knowledge_API:app --host 0.0.0.0 --port 8000 --reload
+.venv/bin/uvicorn 6_API.Knowledge_API:app --host 0.0.0.0 --port 8000 --reload
 
 # MetaInformAnt API
-uvicorn MetaInformAnt_API:app --host 0.0.0.0 --port 8001 --reload
+.venv/bin/uvicorn 6_API.MetaInformAnt_API:app --host 0.0.0.0 --port 8001 --reload
 ```
-
-Each service can also be started directly: `python3 Knowledge_API.py`.
 
 ## API Documentation
 
