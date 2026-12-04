@@ -21,11 +21,13 @@ override the command with `uvicorn 6_API.MetaInformAnt_API:app --host 0.0.0.0
 variables before publishing either port.
 
 Record the image ID and architecture when qualifying a build. Collect package
-versions from that same image for the Python and OS advisory scan.
+versions from that same image for the OS, system pip, and Python application
+dependency advisory scan.
 
 ```bash
 docker image inspect --format '{{.Id}} {{.Os}}/{{.Architecture}}' active-inferants
 docker run --rm active-inferants dpkg-query -W
+docker run --rm active-inferants /usr/local/bin/python -m pip --version
 docker run --rm active-inferants python -c 'from importlib.metadata import distributions; print("\n".join(sorted(f"{p.name}=={p.version}" for p in distributions())))'
 ```
 
