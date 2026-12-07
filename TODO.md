@@ -23,15 +23,6 @@ scientific execution, full gate, release or merge acceptance. Missing providers
 and original research/product decisions remain open; historical receipts below
 are unchanged.
 
-- **O-1 — the declared Python floor is never exercised.** `pyproject.toml`
-  declares `requires-python = ">=3.9"`, `uv.lock` declares
-  `requires-python = ">=3.9"`, and `[tool.ruff] target-version = "py39"`, but
-  `.github/workflows/ci.yml` installs only `"3.10"` and `"3.11"`, and both the
-  gate and the working `.venv` run 3.12.16 — so no arm ever runs on 3.9, which
-  upstream reached end of life in October 2025. **Blocked on a decision, not on
-  code:** either raise the floor to the lowest version actually tested and
-  refresh `uv.lock` + `target-version`, or put 3.9 back in the matrix.
-  **Owner:** repository maintainer (Daniel).
 - **O-2 — hosted CI cannot produce evidence while the billing lock holds.**
   `gh run list -R ActiveInferenceInstitute/Active_InferAnts` reports every
   recent `CI` run on `main` as `failure` after ~4 s with no job log (#24, #25),
@@ -207,6 +198,9 @@ this machine. `./run.sh setup` now (re)creates the environment from the lock —
 `.github/workflows/ci.yml` runs the same arms on 3.10 and 3.11 (`test` job) and
 on 3.12 (`gnn-conformance`). The 3.9 floor those manifests still declare is
 never exercised — see O-1.
+*Update:* O-1 closed by `b5cc7578` (2026-11-16, "Raise the Python floor to 3.12
+and align CI with 3.12-3.14"): `requires-python = ">=3.12"`, ruff
+`target-version = "py312"`, CI matrix 3.12, 3.13 and 3.14.
 
 ---
 
