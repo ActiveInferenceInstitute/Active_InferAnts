@@ -41,3 +41,8 @@ updates:
           - "*"
     cooldown:
       default-days: 7
+    ignore:
+      # typescript-eslint 8.x (latest 8.75.0) declares peer typescript ">=4.8.4 <6.1.0";
+      # TypeScript 7 makes `npm ci` fail with ERESOLVE. Drop this once typescript-eslint supports 7.
+      - dependency-name: "typescript"
+        versions: [">=7"]
