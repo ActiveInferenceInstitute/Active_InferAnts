@@ -452,6 +452,15 @@ For comprehensive examples, see:
 - [`6_API/Knowledge_API.py`](6_API/Knowledge_API.py) - Full API implementation
 - [`0_CONTEXT/Computer_Languages/test_suite.py`](0_CONTEXT/Computer_Languages/test_suite.py) - Testing framework
 
+### Large files (GitHub release)
+
+Three generated files over 5 MiB are kept in the GitHub release
+[`large-files-v1`](https://github.com/ActiveInferenceInstitute/Active_InferAnts/releases/tag/large-files-v1)
+rather than in git: the IC2S2 simulation log `0_CONTEXT/Systems/IC2S2/log.txt` and two
+PreProGrant meta-analysis figures. `release-manifest.tsv` lists each asset with its size,
+SHA-256 and original path. `scripts/fetch_release_assets.sh` downloads them back to those
+paths (gitignored) and verifies every checksum.
+
 ## 🏗️ Project Architecture
 
 ### Core Operational Pipeline
