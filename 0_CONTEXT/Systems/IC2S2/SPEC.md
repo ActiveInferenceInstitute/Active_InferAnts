@@ -12,7 +12,7 @@ International Conference on Computational Social Science related materials and a
 - 📄 `AGENTS.md`
 - 📄 `README.md`
 - 📄 `ToDo.md`
-- 📄 `log.txt`
+- 📄 `log.txt` (kept in the GitHub release `large-files-v1`, not in git; fetch with `scripts/fetch_release_assets.sh`)
 - 📄 `main.py`
 - 📄 `setup.py`
 - 📄 `utils_active_inference.py`

@@ -10,7 +10,7 @@ International Conference on Computational Social Science related materials and A
 
 - 📁 `Output/` — Generated outputs
 - 📄 `ToDo.md` — Development task list
-- 📄 `log.txt` — Execution log
+- 📄 `log.txt` — Execution log (kept in the GitHub release `large-files-v1`, not in git; fetch with `scripts/fetch_release_assets.sh`)
 - 📄 `main.py` — Main entry point
 - 📄 `setup.py` — Package setup
 - 📄 `utils_active_inference.py` — Active Inference utility functions
