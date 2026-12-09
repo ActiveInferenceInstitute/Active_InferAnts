@@ -79,7 +79,7 @@ It installs uv and the requested Python and caches uv dependencies keyed by
 
 The canonical pin is [`gnn/upstream.json`](https://github.com/ActiveInferenceInstitute/Active_InferAnts/blob/main/gnn/upstream.json), schema
 `gnn-importer-pin/v1`: `ActiveInferenceInstitute/Generalized_Notation_Notation`
-at `v5.4.1`, revision `1b21e17a2f0b70857d8dfbdd65ee5fe7f015ae91`.
+at `v6.0.0`, revision `574a43ed25670d52e1e6c0a8418ab25cb2f47041`.
 [`.github/GNN.md`](https://github.com/ActiveInferenceInstitute/Active_InferAnts/blob/main/.github/GNN.md) records exactly what the
 `gnn-conformance` job, displayed `gnn conformance (pinned)`, parses:
 `gnn/gaussian_agent.gnn.md`. The pin's `spec_files` entry makes that the
@@ -104,11 +104,11 @@ Both `gnn` and `test-full` prepare the parser in the same way:
   (`GNN_PYTHON`, the checkout's `.venv`, or the project interpreter with
   `numpy`/`defusedxml`). Never fetch, install or delete inside it.
 
-Both arms require the exact package source from the v5.4.1 manifest. They fetch
+Both arms require the exact package source from the v6.0.0 manifest. They fetch
 the two custody files from the immutable
-[release assets](https://github.com/ActiveInferenceInstitute/Generalized_Notation_Notation/tree/2d8e29898f45cfbea367eb347f7f4a059b439b19).
+[release assets](https://github.com/ActiveInferenceInstitute/Generalized_Notation_Notation/tree/e9fc507386259a6d04f45ae0e1e5991d0b0cec28).
 For offline runs, set `GNN_BOOTSTRAP` and `GNN_SOURCE_MANIFEST` to local copies
-of `gnn_bootstrap.py` and `v5.4.1-source-manifest.json`. The gate checks the
+of `gnn_bootstrap.py` and `v6.0.0-source-manifest.json`. The gate checks the
 same published digests for local and downloaded files.
 
 The agent validator extracts parser sources from the pinned commit with
