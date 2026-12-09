@@ -210,18 +210,18 @@ gnn_reader() (
     else
         python=$PY
     fi
-    release_assets=https://raw.githubusercontent.com/ActiveInferenceInstitute/Generalized_Notation_Notation/2d8e29898f45cfbea367eb347f7f4a059b439b19
+    release_assets=https://raw.githubusercontent.com/ActiveInferenceInstitute/Generalized_Notation_Notation/e9fc507386259a6d04f45ae0e1e5991d0b0cec28
     trusted_dir=$(mktemp -d "${TMPDIR:-/tmp}/ants-gnn-custody.XXXXXX")
     trap 'rm -rf -- "$trusted_dir"' EXIT
     bootstrap=${GNN_BOOTSTRAP:-$trusted_dir/gnn_bootstrap.py}
-    manifest=${GNN_SOURCE_MANIFEST:-$trusted_dir/v5.4.1-source-manifest.json}
+    manifest=${GNN_SOURCE_MANIFEST:-$trusted_dir/v6.0.0-source-manifest.json}
     if [ -z "${GNN_BOOTSTRAP:-}" ]; then
         curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
             "$release_assets/gnn_bootstrap.py" --output "$bootstrap"
     fi
     if [ -z "${GNN_SOURCE_MANIFEST:-}" ]; then
         curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
-            "$release_assets/v5.4.1-source-manifest.json" --output "$manifest"
+            "$release_assets/v6.0.0-source-manifest.json" --output "$manifest"
     fi
     section "gnn: importers check (qualified release source)"
     "$python" -I - "$bootstrap" "$manifest" "$GNN_ROOT/src" <<'PY'
@@ -233,7 +233,7 @@ from types import ModuleType
 bootstrap, manifest, source = (Path(value).resolve() for value in sys.argv[1:])
 code = bootstrap.read_bytes()
 bootstrap_sha256 = "e04e9114c860a622f26ee8d323ac44b77c6484f5a29bdc7654fb298a9b58c3b2"
-manifest_sha256 = "6b6063e2e97df281ea19c7027921f1cead905ce18bd5ba6fc8ef32e3c8276a0f"
+manifest_sha256 = "2913aceadb5d3396b718cef1f4185bd9e0eff4fd85c141167a4ec3cfbc1e5d03"
 if hashlib.sha256(code).hexdigest() != bootstrap_sha256:
     raise SystemExit("gnn: bootstrap SHA-256 does not match the reviewed release")
 sys.path.insert(0, str(source))
@@ -244,7 +244,7 @@ exec(compile(code, str(bootstrap), "exec"), reader.__dict__)
 raise SystemExit(reader.main([
     "check", "--repo", ".", "--require-pointer", "--workflow", ".github/workflows/ci.yml",
     "--job", "gnn-conformance", "--origin-mode", "source", "--package-root", str(source / "gnn"),
-    "--expected-tag", "v5.4.1", "--source-manifest", str(manifest),
+    "--expected-tag", "v6.0.0", "--source-manifest", str(manifest),
     "--source-manifest-sha256", manifest_sha256,
 ]))
 PY

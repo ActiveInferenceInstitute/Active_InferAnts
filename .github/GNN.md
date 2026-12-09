@@ -4,12 +4,12 @@
 `.github/workflows/ci.yml`; it runs the single gate arm `./run.sh gnn`
 (documented in [`../docs/RUN_GUIDE.md`](../docs/RUN_GUIDE.md#the-gnn-arm)).
 It reads the pin record `gnn/upstream.json` (schema `gnn-importer-pin/v1`),
-which pins `ActiveInferenceInstitute/Generalized_Notation_Notation` at `v5.4.1`
-(`1b21e17a2f0b70857d8dfbdd65ee5fe7f015ae91`) and declares the one
+which pins `ActiveInferenceInstitute/Generalized_Notation_Notation` at `v6.0.0`
+(`574a43ed25670d52e1e6c0a8418ab25cb2f47041`) and declares the one
 specification this repository validates, `gnn/gaussian_agent.gnn.md`.
 
 The arm fetches that commit into its own cache. The published standalone
-bootstrap checks the exact package against the v5.4.1 source manifest before
+bootstrap checks the exact package against the v6.0.0 source manifest before
 the shared reader validates the pin, pointer and specification. The bootstrap
 and manifest use independent SHA-256 digests fixed in `run.sh`. It then runs
 `scripts/validate_gnn_spec.py` and `python -m pytest -q -m gnn` (the
