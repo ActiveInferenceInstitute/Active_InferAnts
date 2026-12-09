@@ -9,7 +9,7 @@ Projections visualization outputs from grant meta-analysis.
 ## Directory Contents
 
 - 📄 `PCA_projection_by_Catechism.png`
-- 📄 `PCA_projection_by_Entity.png`
+- 📄 `PCA_projection_by_Entity.png` (kept in the GitHub release `large-files-v1`, not in git; fetch with `scripts/fetch_release_assets.sh`)
 - 📄 `PCA_projection_by_Grant.png`
 
 ## Agent Instructions
