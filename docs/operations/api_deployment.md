@@ -15,6 +15,14 @@ docker build -t active-inferants .
 docker run --rm -p 127.0.0.1:8000:8000 active-inferants
 ```
 
+When an HTTPS proxy uses a custom certificate authority, provide your system's
+combined CA bundle as a BuildKit secret. The pip and uv install steps use the
+bundle for TLS verification during the build. The bundle stays out of the image.
+
+```bash
+docker build --secret id=proxy_ca,src=/path/to/ca-certificates.crt -t active-inferants .
+```
+
 The image runs the Knowledge API by default. To run MetaInformAnt instead,
 override the command with `uvicorn 6_API.MetaInformAnt_API:app --host 0.0.0.0
 --port 8001` and publish port 8001. Set the service's API key and database
