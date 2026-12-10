@@ -8,7 +8,8 @@ Build from the repository root. The Dockerfile pins the Python base and uv
 builder by image digest. The API packages and optional storage clients come
 from `uv.lock` with the `api` extra. The image replaces the base pip with a
 hash-verified wheel. The builder verifies its setuptools wheel separately and
-copies only the finished virtual environment into the runtime stage.
+copies only the finished virtual environment into the runtime stage. The build
+context includes the package, API source, README, and dependency definitions.
 
 ```bash
 docker build -t active-inferants .
@@ -28,15 +29,27 @@ override the command with `uvicorn 6_API.MetaInformAnt_API:app --host 0.0.0.0
 --port 8001` and publish port 8001. Set the service's API key and database
 variables before publishing either port.
 
+Run the image smoke check before preparing a deployment. It starts both APIs on
+loopback, checks CRUD against the default SQLite file, and verifies that all
+four optional secondary stores can be unavailable without losing writes. The
+container requires no network access or test dependencies.
+
+```bash
+image_id=$(docker image inspect --format '{{.Id}}' active-inferants)
+docker run --rm -i --network none "$image_id" python - < scripts/smoke_api_image.py
+```
+
 Record the image ID and architecture when qualifying a build. Collect package
 versions from that same image for the OS, system pip, and Python application
 dependency advisory scan.
 
 ```bash
-docker image inspect --format '{{.Id}} {{.Os}}/{{.Architecture}}' active-inferants
-docker run --rm active-inferants dpkg-query -W
-docker run --rm active-inferants /usr/local/bin/python -m pip --version
-docker run --rm active-inferants python -c 'from importlib.metadata import distributions; print("\n".join(sorted(f"{p.name}=={p.version}" for p in distributions())))'
+docker image inspect --format '{{.Id}} {{.Os}}/{{.Architecture}}' "$image_id"
+docker run --rm --network none "$image_id" cat /etc/os-release
+docker run --rm --network none "$image_id" dpkg-query -W \
+  -f='${binary:Package}\t${source:Package}\t${source:Version}\n'
+docker run --rm --network none "$image_id" /usr/local/bin/python -m pip --version
+docker run --rm --network none "$image_id" python -c 'from importlib.metadata import distributions; print("\n".join(sorted(f"{p.name}=={p.version}" for p in distributions())))'
 ```
 
 ## Local installation
