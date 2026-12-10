@@ -1,0 +1,16 @@
+# The API image only consumes the package and the locked runtime build inputs.
+**
+!Dockerfile
+!README.md
+!pyproject.toml
+!uv.lock
+!active_infer_ants/
+!active_infer_ants/**
+!6_API/
+!6_API/**
+
+**/__pycache__/
+**/*.py[cod]
+**/.env
+**/.env.*
+**/knowledge.db*

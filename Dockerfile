@@ -1,8 +1,10 @@
 # Active InferAnts API runtime image
 FROM ghcr.io/astral-sh/uv:0.13.7@sha256:96f40d3904aad8d0bd010539001d36c8e2188b981e1334471a90c4a1d93bb490 AS uv
-FROM python:3.12.15-slim@sha256:a0f57064cbdcd6285fa45f51237ab0b35ea8ebaed06a1f5973e89e19dfb86704 AS python
+FROM python:3.12.16-slim-trixie@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016 AS python
 
-RUN python -m pip install --no-cache-dir --no-deps \
+RUN --mount=type=secret,id=proxy_ca \
+    if [ -f /run/secrets/proxy_ca ]; then export PIP_CERT=/run/secrets/proxy_ca; fi \
+    && python -m pip install --no-cache-dir --no-deps \
     'pip @ https://files.pythonhosted.org/packages/07/25/ee8c38ae72d66b844ce8eb9711ba905dba21ca1a8a0c960057c41cd23337/pip-26.3-py3-none-any.whl#sha256=f3b60b20ffaadd4415ed7957212a38ac63fa4c5fa375bd0f4a797777940fad13'
 
 FROM python AS build
@@ -15,7 +17,9 @@ COPY 6_API ./6_API
 
 # The lock owns the runtime graph. Build the local package with a verified
 # setuptools wheel, then remove that build-only dependency from the venv.
-RUN uv sync --locked --no-dev --extra api --no-install-project --no-build \
+RUN --mount=type=secret,id=proxy_ca \
+    if [ -f /run/secrets/proxy_ca ]; then export SSL_CERT_FILE=/run/secrets/proxy_ca; fi \
+    && uv sync --locked --no-dev --extra api --no-install-project --no-build \
     && uv pip install --python .venv/bin/python --no-deps \
         'setuptools @ https://files.pythonhosted.org/packages/ef/55/6dc6d6bb953bdfc52519a0059592c52b6e3b8ad51cf8256dffceb55b0610/setuptools-84.2.1-py3-none-any.whl#sha256=ca140b45d5325a9478f880e351484f62fef15f336462e449ca0c03c873d589c2' \
     && uv pip install --python .venv/bin/python --no-deps --no-build-isolation . \
