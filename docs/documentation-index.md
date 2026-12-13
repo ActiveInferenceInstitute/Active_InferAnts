@@ -9,7 +9,7 @@ section's own count. The narrative hub is [`README.md`](README.md);
 measured gate numbers (arm wall times, test counts) are in
 [`_generated/gate_metrics.md`](_generated/gate_metrics.md).
 
-**94 tracked Markdown files under `docs/`.**
+**95 tracked Markdown files under `docs/`.**
 
 ## Section totals
 
@@ -25,8 +25,8 @@ measured gate numbers (arm wall times, test counts) are in
 | [`systems/`](systems/README.md) | 9 | P3IF, Cognitive Sovereignty, IC2S2, William Blake |
 | [`testing/`](testing/README.md) | 6 | Testing strategy and verification methods |
 | [`tutorials/`](tutorials/README.md) | 9 | First agent, pipeline, analysis, grants, benchmarking |
-| [`manuscript/`](manuscript/README.md) | 9 | Software methods and template rendering |
-| **Total in sections** | **87** | plus the hub, index, and generated pages below |
+| [`manuscript/`](manuscript/README.md) | 10 | Software methods and template rendering |
+| **Total in sections** | **88** | plus the hub, index, and generated pages below |
 
 ## Hub and generated pages
 
@@ -155,4 +155,5 @@ measured gate numbers (arm wall times, test counts) are in
 - [`99_references.md`](manuscript/99_references.md)
 - [`AGENTS.md`](manuscript/AGENTS.md)
 - [`README.md`](manuscript/README.md)
+- [`front_steps.md`](manuscript/front_steps.md)
 - [`preamble.md`](manuscript/preamble.md)
