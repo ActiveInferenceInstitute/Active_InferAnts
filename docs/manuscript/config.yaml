@@ -1,4 +1,9 @@
 paper:
+  frontmatter:
+    - front_steps.md
+  cover:
+    image: figures/cover.png
+    alt: "An illustrative prior centered at zero and a measurement at four combine at three when sensory precision is three times the prior precision."
   title: "Model contracts and operational phases in Active InferAnts"
   subtitle: "A software methods report for a multi-language research framework"
 

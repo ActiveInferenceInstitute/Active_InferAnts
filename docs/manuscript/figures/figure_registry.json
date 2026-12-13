@@ -1,0 +1,13 @@
+{
+  "figures": [
+    {
+      "caption": "The prior mean stays at zero and the observation stays at four. The two precisions sum to four in every example.",
+      "filename": "steps.png",
+      "generated_by": "docs/manuscript/figures/steps.svg",
+      "label": "fig:opening-steps",
+      "metadata": {
+        "alt_text": "The prior mean stays at zero and the observation stays at four. The two precisions sum to four in every example."
+      }
+    }
+  ]
+}
