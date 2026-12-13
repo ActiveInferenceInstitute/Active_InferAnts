@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="1210" viewBox="0 0 1120 1210" role="img" font-family="Helvetica, Arial, sans-serif">
+<title>Moving the sensor precision</title><desc>Posterior mean 1. The prior carries three quarters of the weight. Posterior mean 2. The two sources contribute equally. Posterior mean 3. The reading carries three quarters of the weight.</desc>
+<rect x="0" y="0" width="1120" height="1210" fill="#ffffff" stroke="none" stroke-width="1"/>
+<path d="M18.00 30.00 L1100.00 30.00" stroke="#141414" fill="none" stroke-width="3" />
+<text x="20.00" y="116.00" font-size="56" font-weight="700" text-anchor="start" fill="#ae1e26">01</text>
+<text x="210.00" y="116.00" font-size="50" font-weight="700" text-anchor="start" fill="#141414">Weak sensor</text>
+<path d="M212.00 197.00 L1036.00 197.00" stroke="#141414" fill="none" stroke-width="2" />
+<circle cx="212.00" cy="197.00" r="8" fill="#141414" stroke="none" stroke-width="1"/>
+<text x="212.00" y="248.00" font-size="28" font-weight="700" text-anchor="middle" fill="#141414">0</text>
+<circle cx="418.00" cy="197.00" r="15" fill="#ae1e26" stroke="none" stroke-width="1"/>
+<text x="418.00" y="248.00" font-size="28" font-weight="700" text-anchor="middle" fill="#ae1e26">1</text>
+<circle cx="624.00" cy="197.00" r="8" fill="#141414" stroke="none" stroke-width="1"/>
+<text x="624.00" y="248.00" font-size="28" font-weight="700" text-anchor="middle" fill="#141414">2</text>
+<circle cx="830.00" cy="197.00" r="8" fill="#141414" stroke="none" stroke-width="1"/>
+<text x="830.00" y="248.00" font-size="28" font-weight="700" text-anchor="middle" fill="#141414">3</text>
+<circle cx="1036.00" cy="197.00" r="8" fill="#141414" stroke="none" stroke-width="1"/>
+<text x="1036.00" y="248.00" font-size="28" font-weight="700" text-anchor="middle" fill="#141414">4</text>
+<text x="20.00" y="197.00" font-size="26" font-weight="400" text-anchor="start" fill="#141414">Mean</text>
+<text x="20.00" y="318.00" font-size="31" font-weight="400" text-anchor="start" fill="#141414">Prior precision 3 and sensory precision 1.</text>
+<text x="20.00" y="372.00" font-size="30" font-weight="400" text-anchor="start" fill="#414141">Posterior mean 1. The prior carries three quarters of the weight.</text>
+<path d="M18.00 421.00 L1100.00 421.00" stroke="#141414" fill="none" stroke-width="3" />
+<text x="20.00" y="507.00" font-size="56" font-weight="700" text-anchor="start" fill="#ae1e26">02</text>
+<text x="210.00" y="507.00" font-size="50" font-weight="700" text-anchor="start" fill="#141414">Equal precision</text>
+<path d="M212.00 588.00 L1036.00 588.00" stroke="#141414" fill="none" stroke-width="2" />
+<circle cx="212.00" cy="588.00" r="8" fill="#141414" stroke="none" stroke-width="1"/>
+<text x="212.00" y="639.00" font-size="28" font-weight="700" text-anchor="middle" fill="#141414">0</text>
+<circle cx="418.00" cy="588.00" r="8" fill="#141414" stroke="none" stroke-width="1"/>
+<text x="418.00" y="639.00" font-size="28" font-weight="700" text-anchor="middle" fill="#141414">1</text>
+<circle cx="624.00" cy="588.00" r="15" fill="#ae1e26" stroke="none" stroke-width="1"/>
+<text x="624.00" y="639.00" font-size="28" font-weight="700" text-anchor="middle" fill="#ae1e26">2</text>
+<circle cx="830.00" cy="588.00" r="8" fill="#141414" stroke="none" stroke-width="1"/>
+<text x="830.00" y="639.00" font-size="28" font-weight="700" text-anchor="middle" fill="#141414">3</text>
+<circle cx="1036.00" cy="588.00" r="8" fill="#141414" stroke="none" stroke-width="1"/>
+<text x="1036.00" y="639.00" font-size="28" font-weight="700" text-anchor="middle" fill="#141414">4</text>
+<text x="20.00" y="588.00" font-size="26" font-weight="400" text-anchor="start" fill="#141414">Mean</text>
+<text x="20.00" y="709.00" font-size="31" font-weight="400" text-anchor="start" fill="#141414">Both precisions equal 2.</text>
+<text x="20.00" y="763.00" font-size="30" font-weight="400" text-anchor="start" fill="#414141">Posterior mean 2. The two sources contribute equally.</text>
+<path d="M18.00 812.00 L1100.00 812.00" stroke="#141414" fill="none" stroke-width="3" />
+<text x="20.00" y="898.00" font-size="56" font-weight="700" text-anchor="start" fill="#ae1e26">03</text>
+<text x="210.00" y="898.00" font-size="50" font-weight="700" text-anchor="start" fill="#141414">Strong sensor</text>
+<path d="M212.00 979.00 L1036.00 979.00" stroke="#141414" fill="none" stroke-width="2" />
+<circle cx="212.00" cy="979.00" r="8" fill="#141414" stroke="none" stroke-width="1"/>
+<text x="212.00" y="1030.00" font-size="28" font-weight="700" text-anchor="middle" fill="#141414">0</text>
+<circle cx="418.00" cy="979.00" r="8" fill="#141414" stroke="none" stroke-width="1"/>
+<text x="418.00" y="1030.00" font-size="28" font-weight="700" text-anchor="middle" fill="#141414">1</text>
+<circle cx="624.00" cy="979.00" r="8" fill="#141414" stroke="none" stroke-width="1"/>
+<text x="624.00" y="1030.00" font-size="28" font-weight="700" text-anchor="middle" fill="#141414">2</text>
+<circle cx="830.00" cy="979.00" r="15" fill="#ae1e26" stroke="none" stroke-width="1"/>
+<text x="830.00" y="1030.00" font-size="28" font-weight="700" text-anchor="middle" fill="#ae1e26">3</text>
+<circle cx="1036.00" cy="979.00" r="8" fill="#141414" stroke="none" stroke-width="1"/>
+<text x="1036.00" y="1030.00" font-size="28" font-weight="700" text-anchor="middle" fill="#141414">4</text>
+<text x="20.00" y="979.00" font-size="26" font-weight="400" text-anchor="start" fill="#141414">Mean</text>
+<text x="20.00" y="1100.00" font-size="31" font-weight="400" text-anchor="start" fill="#141414">Prior precision 1 and sensory precision 3.</text>
+<text x="20.00" y="1154.00" font-size="30" font-weight="400" text-anchor="start" fill="#414141">Posterior mean 3. The reading carries three quarters of the weight.</text>
+<path d="M18.00 1205.00 L1100.00 1205.00" stroke="#141414" fill="none" stroke-width="3" />
+</svg>
