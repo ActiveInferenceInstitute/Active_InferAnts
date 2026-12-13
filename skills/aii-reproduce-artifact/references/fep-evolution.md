@@ -1,0 +1,3 @@
+# FEP Evolution native reproduction
+
+Use the published version policy and exact upstream owner revisions for GNN, formal sources, ontology, knowledge base, and manuscript template. Follow the current reproduction page's declared native and publication checks, keeping compiler and renderer evidence with their own outputs. [FEP Evolution current reproduction](https://github.com/ActiveInferenceInstitute/FEP_Evolution/blob/d17fa377da6127a43fcd21a81638bbfe37209493/docs/reproduction/current-reproduction.md)
