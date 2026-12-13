@@ -1017,3 +1017,7 @@ We're always interested in collaborating with:
 The [repository sidecar](.aii/README.md) documents the project's `aii-sidecar/v1`
 metadata. The [tracked configuration](.aii/config.yaml) records the category,
 maturity, ecosystem relations, key artifacts, provenance, and portable tasks.
+
+## Active Inference Skills
+
+See the [repository skill bundle](skills/README.md) for portable procedures, their source revisions, and installation instructions.

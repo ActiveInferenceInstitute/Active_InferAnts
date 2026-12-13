@@ -9,7 +9,7 @@ with the arms executed through `./run.sh` exactly as CI executes them.
 Wall time is the arm's own wall clock, so it includes interpreter
 startup and the arm's subprocesses.
 
-Inventory refreshed 2026-12-10; the arm measurements and baseline retain their original provenance.
+Inventory refreshed 2026-12-13; the arm measurements and baseline retain their original provenance.
 
 ## Current arms
 
@@ -38,7 +38,7 @@ gnn-marked module to test-fast), so nothing is run twice by the gate.
 | Fact | Value |
 |---|---:|
 | Tracked Python files | 277 |
-| Tracked Markdown files | 2360 |
+| Tracked Markdown files | 2371 |
 | Markdown files under `docs/` | 94 |
 
 ## Out of scope
@@ -141,11 +141,11 @@ distribution; no hosted-CI speedup is inferred.
     "tests_fast": 188,
     "tests_full": 195,
     "tests_gnn": 7,
-    "tracked_markdown": 2360,
+    "tracked_markdown": 2371,
     "tracked_python": 277
   },
   "host": "Linux x86_64, Python 3.12.15",
-  "inventory_recorded": "2026-12-10",
+  "inventory_recorded": "2026-12-13",
   "out_of_scope": {
     "0_CONTEXT": "Found 8803 errors.",
     "1_PREPARE": "Found 321 errors.",
