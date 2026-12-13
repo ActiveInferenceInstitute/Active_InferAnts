@@ -70,3 +70,11 @@ against the revision pinned in [`gnn/upstream.json`](../gnn/upstream.json)
 ## License
 
 CC BY-NC-ND 4.0 — See [LICENSE](../LICENSE)
+
+## Which update belongs to the running ant?
+
+Locate the Gaussian belief update and the action rule in the
+[agent methods](manuscript/02_methods.md). Use the
+[reproduction notes](manuscript/04_reproducibility.md) to identify the implementation
+that ran. Listing another language in the catalogue establishes a possible comparison,
+which still needs a matched input and output.
