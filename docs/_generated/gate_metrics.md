@@ -38,8 +38,8 @@ gnn-marked module to test-fast), so nothing is run twice by the gate.
 | Fact | Value |
 |---|---:|
 | Tracked Python files | 277 |
-| Tracked Markdown files | 2371 |
-| Markdown files under `docs/` | 94 |
+| Tracked Markdown files | 2372 |
+| Markdown files under `docs/` | 95 |
 
 ## Out of scope
 
@@ -137,11 +137,11 @@ distribution; no hosted-CI speedup is inferred.
     "source": "6ebea3739466d441fbaede06608608ba8fe4cda2"
   },
   "counts": {
-    "docs_markdown": 94,
+    "docs_markdown": 95,
     "tests_fast": 188,
     "tests_full": 195,
     "tests_gnn": 7,
-    "tracked_markdown": 2371,
+    "tracked_markdown": 2372,
     "tracked_python": 277
   },
   "host": "Linux x86_64, Python 3.12.15",
