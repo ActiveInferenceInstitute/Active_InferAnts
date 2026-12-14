@@ -67,7 +67,7 @@ D vector: 4-element state prior (uniform)
 
 - Maintain generative model consistency (A/B/C/D matrices).
 - Ensure run.sh works with standard toolchain.
-- Follow the repository's CC BY-NC-ND 4.0 license.
+- Follow the repository's CC BY 4.0 license.
 ```
 
 ## Testing

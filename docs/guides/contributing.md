@@ -64,4 +64,4 @@ Use emoji icons in AGENTS.md directory listings:
 
 ## License
 
-All contributions are under CC BY-NC-ND 4.0.
+All contributions are under CC BY 4.0.

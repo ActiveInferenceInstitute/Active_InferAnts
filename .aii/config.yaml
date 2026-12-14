@@ -57,7 +57,7 @@ artifacts:
   kind: doc
   description: Documentation tree.
 provenance:
-  license: CC-BY-NC-ND-4.0
+  license: CC-BY-4.0
   citation:
     text: Active Inference Institute — ActiveInferAnts.
 instituteos:

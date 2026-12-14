@@ -19,7 +19,7 @@ Step-by-step tutorials for common Active InferAnts tasks.
 
 - Maintain documentation accuracy with the actual codebase.
 - Update documents when corresponding source modules change.
-- Follow the repository's CC BY-NC-ND 4.0 license.
+- Follow the repository's CC BY 4.0 license.
 
 ## Quality Checklist
 

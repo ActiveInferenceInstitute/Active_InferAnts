@@ -4,7 +4,7 @@ Project governance, community structure, and decision-making.
 
 ## License
 
-**CC BY-NC-ND 4.0** — Creative Commons Attribution-NonCommercial-NoDerivatives 4.0 International
+**CC BY 4.0** — Creative Commons Attribution 4.0 International
 
 ## Organization
 

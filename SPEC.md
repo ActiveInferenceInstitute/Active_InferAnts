@@ -24,7 +24,7 @@ Multi-language Active Inference framework for advanced AI research and applicati
 - 📁 `.aii/` — InstituteOS sidecar metadata
 - 📄 `config.json` — Global configuration parameters
 - 📄 `governance.md` — Project governance documentation
-- 📄 `LICENSE` — CC BY-NC-ND 4.0
+- 📄 `LICENSE` — CC BY 4.0
 
 ## Interfaces
 
@@ -64,4 +64,4 @@ Global parameters in `config.json`:
 ## Version
 
 - **Framework**: Active InferAnts
-- **License**: CC BY-NC-ND 4.0
+- **License**: CC BY 4.0

@@ -40,7 +40,7 @@ Each section keeps its own `README.md`, `AGENTS.md`, and `SPEC.md`.
   `./run.sh metrics`; `./run.sh docs` fails when a generated page is stale.
 - Keep links inside `docs/` relative; link files outside it with absolute
   repository URLs.
-- Follow the repository's CC BY-NC-ND 4.0 license.
+- Follow the repository's CC BY 4.0 license.
 
 ## Quality Checklist
 

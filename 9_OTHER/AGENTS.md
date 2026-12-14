@@ -27,7 +27,7 @@ Third-party integrations, specialized modules, and experimental features. This p
 - Document authentication, credentials, and configuration per integration.
 - Track upstream dependency versions and breaking changes.
 - Ensure each integration subdirectory has its own documentation triad (AGENTS.md, README.md, SPEC.md).
-- Follow the repository's CC BY-NC-ND 4.0 license.
+- Follow the repository's CC BY 4.0 license.
 - Maintain consistency with parent and sibling directory conventions.
 - Keep all documentation synchronized with actual contents.
 
