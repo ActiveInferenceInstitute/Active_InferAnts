@@ -29,4 +29,4 @@ Literary and philosophical analysis of William Blake's works through Active Infe
 ## Version
 
 - **Framework**: Active InferAnts
-- **License**: CC BY-NC-ND 4.0
+- **License**: CC BY 4.0

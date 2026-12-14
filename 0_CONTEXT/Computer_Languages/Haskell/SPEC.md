@@ -32,4 +32,4 @@ Haskell — purely functional implementation with strong type system
 ## Version
 
 - **Framework**: Active InferAnts
-- **License**: CC BY-NC-ND 4.0
+- **License**: CC BY 4.0

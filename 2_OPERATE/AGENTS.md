@@ -40,7 +40,7 @@ Runtime execution, simulation management, and cognitive utilities. This phase or
 - Preserve the `AgentVisualizer` ABC hierarchy and `ConcreteAgentVisualizer` integration with the simulation context.
 - The optional per-agent visualizer requires matrix attributes (`A_matrix`, `B_matrix`, …) that `active_infer_ants` agents do not carry; keep that call path guarded and non-fatal.
 - Track pipeline inputs from `1_PREPARE` agent definitions and outputs consumed by `3_MEASURE`.
-- Follow the repository's CC BY-NC-ND 4.0 license.
+- Follow the repository's CC BY 4.0 license.
 - Keep all documentation synchronized with actual contents.
 
 ## Quality Checklist

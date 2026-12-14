@@ -63,4 +63,4 @@ Multi-language Active Inference implementations across 50 programming languages.
 ## Version
 
 - **Framework**: Active InferAnts
-- **License**: CC BY-NC-ND 4.0
+- **License**: CC BY 4.0

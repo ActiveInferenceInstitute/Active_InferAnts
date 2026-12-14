@@ -16,4 +16,4 @@ Aesthetic analysis methods applying Active Inference to art, design, and percept
 ## Version
 
 - **Framework**: Active InferAnts
-- **License**: CC BY-NC-ND 4.0
+- **License**: CC BY 4.0

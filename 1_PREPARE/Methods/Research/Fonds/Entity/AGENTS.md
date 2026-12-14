@@ -31,7 +31,7 @@ Research entity profiles for 17 researchers and synthetic domains relevant to Ac
 - Maintain entity profile accuracy and currency.
 - Ensure each entity directory contains its Python analysis script and source data.
 - Track new publications and talks for existing entities.
-- Follow the repository's CC BY-NC-ND 4.0 license.
+- Follow the repository's CC BY 4.0 license.
 - Keep all documentation synchronized with actual contents.
 
 ## Quality Checklist

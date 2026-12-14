@@ -23,7 +23,7 @@ reporting-specific errors and qualified dependencies/configuration.
   `ReportSpecification.validate()`. Require real provider ownership and explicit
   integration acceptance; no success substitutes or unrelated phase modules.
 - Track report output formats and their consumers in `5_FOLLOWUP`.
-- Follow the repository's CC BY-NC-ND 4.0 license.
+- Follow the repository's CC BY 4.0 license.
 - Keep all documentation synchronized with actual contents.
 
 ## Quality Checklist

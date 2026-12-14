@@ -16,4 +16,4 @@ Meta Programming — component of the Methods subsystem in the Active InferAnts 
 ## Version
 
 - **Framework**: Active InferAnts
-- **License**: CC BY-NC-ND 4.0
+- **License**: CC BY 4.0

@@ -24,4 +24,4 @@ Active Inference implementation using the D programming language, leveraging D's
 
 ## License
 
-CC BY-NC-ND 4.0
+CC BY 4.0

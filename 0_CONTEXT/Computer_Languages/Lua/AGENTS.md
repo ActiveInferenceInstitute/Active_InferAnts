@@ -20,7 +20,7 @@ Lua — scripting implementation
 - Maintain language-specific Active Inference implementation.
 - Ensure algorithmic parity with reference (Python) implementation.
 - Document language-specific idioms and optimizations.
-- Follow the repository's CC BY-NC-ND 4.0 license.
+- Follow the repository's CC BY 4.0 license.
 - Maintain consistency with parent and sibling directory conventions.
 - Keep all documentation synchronized with actual contents.
 

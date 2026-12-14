@@ -17,4 +17,4 @@ Research entity profile: George Mobus — Systems Science Chapter 4 analysis.
 ## Version
 
 - **Framework**: Active InferAnts
-- **License**: CC BY-NC-ND 4.0
+- **License**: CC BY 4.0

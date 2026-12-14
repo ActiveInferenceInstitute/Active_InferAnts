@@ -14,7 +14,7 @@ Research methodology documentation, templates, and analytical frameworks for Act
 ## Agent Instructions
 
 - Maintain research methodology documentation accuracy.
-- Follow the repository's CC BY-NC-ND 4.0 license.
+- Follow the repository's CC BY 4.0 license.
 - Keep all documentation synchronized with actual contents.
 
 ## Quality Checklist

@@ -23,4 +23,4 @@ Active Inference implementation using Dart with null safety, demonstrating belie
 
 ## License
 
-CC BY-NC-ND 4.0
+CC BY 4.0

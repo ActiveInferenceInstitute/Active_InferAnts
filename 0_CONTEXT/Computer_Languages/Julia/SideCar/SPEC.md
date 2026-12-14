@@ -17,4 +17,4 @@ Source subdirectory for the Julia — high-performance scientific computing impl
 ## Version
 
 - **Framework**: Active InferAnts
-- **License**: CC BY-NC-ND 4.0
+- **License**: CC BY 4.0

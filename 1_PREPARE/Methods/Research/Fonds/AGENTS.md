@@ -18,7 +18,7 @@ Archival fonds organizing research entities, funding agencies, question kits, an
 - Maintain entity and funding agency completeness.
 - Ensure question kit templates are reusable across entities.
 - Track grant summarization quality and accuracy.
-- Follow the repository's CC BY-NC-ND 4.0 license.
+- Follow the repository's CC BY 4.0 license.
 - Keep all documentation synchronized with actual contents.
 
 ## Quality Checklist

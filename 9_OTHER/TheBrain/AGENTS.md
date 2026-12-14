@@ -22,7 +22,7 @@ TheBrain knowledge graph integration for visualizing Active Inference conceptual
 - Maintain knowledge graph export integrity.
 - Preserve UUID-based node identity across exports.
 - Track export timestamps for versioning.
-- Follow the repository's CC BY-NC-ND 4.0 license.
+- Follow the repository's CC BY 4.0 license.
 - Keep all documentation synchronized with actual contents.
 
 ## Quality Checklist

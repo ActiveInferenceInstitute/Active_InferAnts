@@ -22,7 +22,7 @@ Cognitive sovereignty research exploring autonomous cognition and self-determina
 - Maintain the numbered pipeline sequence: 1_generate → 2_simulate → 3_analyze.
 - Ensure `config.json` parameters are documented and validated.
 - Track entity library versioning for reproducibility.
-- Follow the repository's CC BY-NC-ND 4.0 license.
+- Follow the repository's CC BY 4.0 license.
 - Keep all documentation synchronized with actual contents.
 
 ## Quality Checklist
