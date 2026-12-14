@@ -26,4 +26,4 @@ Deploy to a local testnet for interactive simulation.
 
 ## License
 
-CC BY-NC-ND 4.0
+CC BY 4.0

@@ -18,4 +18,4 @@ Research entity profile: Active Inference Institute — the parent organization.
 ## Version
 
 - **Framework**: Active InferAnts
-- **License**: CC BY-NC-ND 4.0
+- **License**: CC BY 4.0

@@ -28,7 +28,7 @@ simulation pipeline, and the GNN specification conformance.
 - Keep `test_gnn_conformance.py` runnable without the GNN checkout: the module is
   `gnn`-marked, and its structural checks still run when the pinned parser is absent.
 - Add a focused test with every behavior change; prefer deterministic, seeded inputs.
-- Follow the repository's CC BY-NC-ND 4.0 license.
+- Follow the repository's CC BY 4.0 license.
 
 ## Quality Checklist
 

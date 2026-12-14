@@ -22,7 +22,7 @@ Grant data from National Science Foundation (NSF).
 - Maintain accurate grant program data and deadlines.
 - Cross-reference with entity alignment analyses.
 - Document funding requirements and restrictions.
-- Follow the repository's CC BY-NC-ND 4.0 license.
+- Follow the repository's CC BY 4.0 license.
 - Maintain consistency with parent and sibling directory conventions.
 - Keep all documentation synchronized with actual contents.
 

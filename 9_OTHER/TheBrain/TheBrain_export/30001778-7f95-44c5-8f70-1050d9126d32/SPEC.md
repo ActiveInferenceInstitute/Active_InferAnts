@@ -21,4 +21,4 @@ TheBrain knowledge graph node export (UUID: 30001778-7f95-44c5-8f70-1050d9126d32
 ## Version
 
 - **Framework**: Active InferAnts
-- **License**: CC BY-NC-ND 4.0
+- **License**: CC BY 4.0

@@ -16,7 +16,7 @@ System specifications, architectural prompts, and design documents that guide th
 
 - Maintain specification versioning (1, 2, 3) and evolution history.
 - Ensure specifications are consistent with actual implementation.
-- Follow the repository's CC BY-NC-ND 4.0 license.
+- Follow the repository's CC BY 4.0 license.
 - Keep all documentation synchronized with actual contents.
 
 ## Quality Checklist

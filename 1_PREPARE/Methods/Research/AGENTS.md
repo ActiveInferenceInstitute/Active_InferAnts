@@ -17,7 +17,7 @@ Research infrastructure for Active Inference including archival fonds and resear
 - Use the FieldSHIFT-2 migration note for work on the standalone workflow.
 - Track archival fonds entity and funding agency completeness.
 - Ensure research method documentation is current.
-- Follow the repository's CC BY-NC-ND 4.0 license.
+- Follow the repository's CC BY 4.0 license.
 - Keep all documentation synchronized with actual contents.
 
 ## Quality Checklist

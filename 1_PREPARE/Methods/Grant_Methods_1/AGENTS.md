@@ -19,7 +19,7 @@ Automated grant proposal generation pipeline. Produces entity-specific grant app
 - Maintain catechism template accuracy with funding agency requirements.
 - Track entity-grant association mappings.
 - Preserve the Catechism → Entity → Grant generation pipeline.
-- Follow the repository's CC BY-NC-ND 4.0 license.
+- Follow the repository's CC BY 4.0 license.
 - Keep all documentation synchronized with actual contents.
 
 ## Quality Checklist

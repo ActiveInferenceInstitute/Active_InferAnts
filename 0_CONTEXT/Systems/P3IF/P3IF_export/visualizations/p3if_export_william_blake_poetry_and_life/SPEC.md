@@ -32,4 +32,4 @@ P3IF framework visualization export for the 'William Blake Poetry And Life' doma
 ## Version
 
 - **Framework**: Active InferAnts
-- **License**: CC BY-NC-ND 4.0
+- **License**: CC BY 4.0

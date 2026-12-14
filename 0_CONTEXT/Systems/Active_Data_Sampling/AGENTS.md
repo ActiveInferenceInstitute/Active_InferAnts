@@ -20,7 +20,7 @@ Active data sampling strategies using Active Inference for optimal experimental 
 - Maintain the Methods → Run → Analysis → Visualization pipeline flow.
 - Ensure sampling methods correctly implement Active Inference exploration-exploitation trade-offs.
 - Track output data provenance in the `Outputs/` directory.
-- Follow the repository's CC BY-NC-ND 4.0 license.
+- Follow the repository's CC BY 4.0 license.
 - Keep all documentation synchronized with actual contents.
 
 ## Quality Checklist

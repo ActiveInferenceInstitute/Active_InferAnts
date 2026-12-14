@@ -31,4 +31,4 @@ Research entity profiles used for grant proposal generation and alignment analys
 ## Version
 
 - **Framework**: Active InferAnts
-- **License**: CC BY-NC-ND 4.0
+- **License**: CC BY 4.0

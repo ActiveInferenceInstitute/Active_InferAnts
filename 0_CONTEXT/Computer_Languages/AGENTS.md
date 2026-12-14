@@ -88,7 +88,7 @@ Multi-language Active Inference implementations across 50 programming languages.
 - Ensure `master_controller.py` can orchestrate all language implementations.
 - Document language-specific build prerequisites in each language README.
 - Track test results and benchmark performance across languages.
-- Follow the repository's CC BY-NC-ND 4.0 license.
+- Follow the repository's CC BY 4.0 license.
 - Maintain consistency with parent and sibling directory conventions.
 - Keep all documentation synchronized with actual contents.
 

@@ -22,4 +22,4 @@ Government and private funding agency data for Active Inference grant targeting.
 ## Version
 
 - **Framework**: Active InferAnts
-- **License**: CC BY-NC-ND 4.0
+- **License**: CC BY 4.0

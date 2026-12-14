@@ -24,4 +24,4 @@ Active Inference implementation using PowerShell 5+ classes with .NET integratio
 
 ## License
 
-CC BY-NC-ND 4.0
+CC BY 4.0

@@ -20,7 +20,7 @@ Research entity profile: AI, Modelling, and Ethics research group.
 
 - Maintain entity profile accuracy with latest research outputs.
 - Ensure Python analysis scripts reflect current entity data.
-- Follow the repository's CC BY-NC-ND 4.0 license.
+- Follow the repository's CC BY 4.0 license.
 - Keep all documentation synchronized with actual contents.
 
 ## Quality Checklist

@@ -15,4 +15,4 @@ Attention mechanisms and selective processing methods within Active Inference.
 ## Version
 
 - **Framework**: Active InferAnts
-- **License**: CC BY-NC-ND 4.0
+- **License**: CC BY 4.0

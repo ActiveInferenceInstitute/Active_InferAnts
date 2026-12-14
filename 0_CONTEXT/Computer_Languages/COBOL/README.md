@@ -23,4 +23,4 @@ Active Inference implementation in COBOL, using the structured Data Division and
 
 ## License
 
-CC BY-NC-ND 4.0
+CC BY 4.0

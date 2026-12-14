@@ -23,4 +23,4 @@ Active Inference implementation in Scheme (R7RS), using the functional paradigm 
 
 ## License
 
-CC BY-NC-ND 4.0
+CC BY 4.0

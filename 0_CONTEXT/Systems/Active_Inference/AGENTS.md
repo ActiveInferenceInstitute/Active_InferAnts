@@ -20,7 +20,7 @@ Core Active Inference system implementations and theoretical foundations. Provid
 - Maintain PyMDP utility compatibility with upstream `pymdp` package.
 - Ensure `VCG.py` variational methods are mathematically correct.
 - Track `requirements.txt` for dependency version alignment.
-- Follow the repository's CC BY-NC-ND 4.0 license.
+- Follow the repository's CC BY 4.0 license.
 - Keep all documentation synchronized with actual contents.
 
 ## Quality Checklist
