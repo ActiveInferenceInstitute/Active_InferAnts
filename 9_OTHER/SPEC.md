@@ -38,4 +38,4 @@ Third-party integrations, specialized modules, and experimental features. This p
 ## Version
 
 - **Framework**: Active InferAnts
-- **License**: CC BY-NC-ND 4.0
+- **License**: CC BY 4.0

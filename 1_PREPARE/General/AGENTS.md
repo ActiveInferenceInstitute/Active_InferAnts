@@ -24,7 +24,7 @@ Core Active Inference algorithms and general-purpose preparation components. Fou
 - Ensure `CogSec.py` imports resolve against `InferAnts` in `1_PREPARE/Things`.
 - Preserve `DigitalTwin.py` async patterns for concurrent state updates.
 - Track PyMDP version compatibility for `SaltFatAcidHeat.py`.
-- Follow the repository's CC BY-NC-ND 4.0 license.
+- Follow the repository's CC BY 4.0 license.
 - Keep all documentation synchronized with actual contents.
 
 ## Quality Checklist

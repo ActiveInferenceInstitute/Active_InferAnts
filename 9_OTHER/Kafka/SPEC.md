@@ -24,4 +24,4 @@ Apache Kafka integration for real-time streaming of Active Inference events and 
 ## Version
 
 - **Framework**: Active InferAnts
-- **License**: CC BY-NC-ND 4.0
+- **License**: CC BY 4.0

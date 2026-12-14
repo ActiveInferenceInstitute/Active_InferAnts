@@ -15,4 +15,4 @@ Source subdirectory for the Haskell — purely functional implementation with st
 ## Version
 
 - **Framework**: Active InferAnts
-- **License**: CC BY-NC-ND 4.0
+- **License**: CC BY 4.0

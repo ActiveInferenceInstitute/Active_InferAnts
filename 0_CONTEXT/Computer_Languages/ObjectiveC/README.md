@@ -24,4 +24,4 @@ Active Inference implementation using Objective-C with Foundation framework, lev
 
 ## License
 
-CC BY-NC-ND 4.0
+CC BY 4.0

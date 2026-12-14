@@ -14,7 +14,7 @@ Social dynamics analysis: stakeholder engagement, community building, and social
 
 - Maintain social-domain Active Inference analysis quality.
 - Ensure consistency with other BOLTS dimensions.
-- Follow the repository's CC BY-NC-ND 4.0 license.
+- Follow the repository's CC BY 4.0 license.
 - Keep all documentation synchronized with actual contents.
 
 ## Quality Checklist

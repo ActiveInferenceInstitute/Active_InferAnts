@@ -29,4 +29,4 @@ Research context, specifications, multi-language implementations, and foundation
 ## Version
 
 - **Framework**: Active InferAnts
-- **License**: CC BY-NC-ND 4.0
+- **License**: CC BY 4.0

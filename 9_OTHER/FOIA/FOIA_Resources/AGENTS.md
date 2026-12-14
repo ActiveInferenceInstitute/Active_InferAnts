@@ -18,7 +18,7 @@ Supporting resources, templates, and reference materials for FOIA request proces
 
 - Maintain template accuracy with current FOIA regulations.
 - Track regulatory changes affecting request procedures.
-- Follow the repository's CC BY-NC-ND 4.0 license.
+- Follow the repository's CC BY 4.0 license.
 - Keep all documentation synchronized with actual contents.
 
 ## Quality Checklist

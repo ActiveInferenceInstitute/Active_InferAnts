@@ -15,7 +15,7 @@ Aesthetic analysis methods applying Active Inference to art, design, and percept
 
 - Maintain method documentation and usage examples.
 - Document input/output specifications for each method.
-- Follow the repository's CC BY-NC-ND 4.0 license.
+- Follow the repository's CC BY 4.0 license.
 - Keep all documentation synchronized with actual contents.
 
 ## Quality Checklist

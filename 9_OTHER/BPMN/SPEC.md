@@ -23,4 +23,4 @@ BPMN workflow integration for modeling Active Inference processes as business wo
 ## Version
 
 - **Framework**: Active InferAnts
-- **License**: CC BY-NC-ND 4.0
+- **License**: CC BY 4.0

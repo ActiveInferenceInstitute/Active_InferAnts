@@ -18,7 +18,7 @@ Research entity profile: Active Inference Institute — the parent organization.
 - Maintain accurate, up-to-date entity profile information.
 - Cross-reference with grant proposals and research outputs.
 - Document entity-specific Active Inference contributions.
-- Follow the repository's CC BY-NC-ND 4.0 license.
+- Follow the repository's CC BY 4.0 license.
 - Maintain consistency with parent and sibling directory conventions.
 - Keep all documentation synchronized with actual contents.
 

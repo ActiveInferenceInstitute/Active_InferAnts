@@ -26,7 +26,7 @@ Specialized Active Inference systems spanning data sampling, augmented inference
 - Maintain domain-level organization and naming conventions.
 - Document new additions to this domain area.
 - Ensure cross-referencing with related domains.
-- Follow the repository's CC BY-NC-ND 4.0 license.
+- Follow the repository's CC BY 4.0 license.
 - Maintain consistency with parent and sibling directory conventions.
 - Keep all documentation synchronized with actual contents.
 

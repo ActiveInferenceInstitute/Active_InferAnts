@@ -18,4 +18,4 @@ William Blake analysis — analysis materials.
 ## Version
 
 - **Framework**: Active InferAnts
-- **License**: CC BY-NC-ND 4.0
+- **License**: CC BY 4.0

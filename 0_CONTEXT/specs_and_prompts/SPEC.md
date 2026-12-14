@@ -17,4 +17,4 @@ System specifications, architectural prompts, and design documents that guide th
 ## Version
 
 - **Framework**: Active InferAnts
-- **License**: CC BY-NC-ND 4.0
+- **License**: CC BY 4.0

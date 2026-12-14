@@ -22,7 +22,7 @@ portable tasks. The [sidecar guide](docs/README.md) explains each tracked file.
 | Category | `research-software` |
 | Status | `active` |
 | Maturity | `released` |
-| License | `CC-BY-NC-ND-4.0` |
+| License | `CC-BY-4.0` |
 | Default branch | `main` |
 | Homepage | — |
 | Tags | `active-inferants`, `multi-agent`, `ant-colony`, `simulation`, `python` |

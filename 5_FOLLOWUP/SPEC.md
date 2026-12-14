@@ -28,4 +28,4 @@ Follow-up actions, continuous improvement planning, and iterative refinement. Th
 ## Version
 
 - **Framework**: Active InferAnts
-- **License**: CC BY-NC-ND 4.0
+- **License**: CC BY 4.0

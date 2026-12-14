@@ -69,7 +69,7 @@ against the revision pinned in [`gnn/upstream.json`](../gnn/upstream.json)
 
 ## License
 
-CC BY-NC-ND 4.0 — See [LICENSE](../LICENSE)
+CC BY 4.0 — See [LICENSE](../LICENSE)
 
 ## Which update belongs to the running ant?
 

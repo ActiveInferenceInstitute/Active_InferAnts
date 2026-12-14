@@ -18,4 +18,4 @@ Written ProGrant Meta-Analysis — component of the Writing Outputs subsystem in
 ## Version
 
 - **Framework**: Active InferAnts
-- **License**: CC BY-NC-ND 4.0
+- **License**: CC BY 4.0

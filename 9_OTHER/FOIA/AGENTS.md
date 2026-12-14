@@ -25,7 +25,7 @@ FOIA request processing, response collection, and analysis using Active Inferenc
 - Maintain FOIA response records with accurate request tracking numbers.
 - Ensure agency-specific data is organized under correct subdirectories.
 - Track annual report data currency and completeness.
-- Follow the repository's CC BY-NC-ND 4.0 license.
+- Follow the repository's CC BY 4.0 license.
 - Keep all documentation synchronized with actual contents.
 
 ## Quality Checklist

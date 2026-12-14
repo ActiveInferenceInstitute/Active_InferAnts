@@ -21,7 +21,7 @@ Agent implementations, digital twins, and PyMDP-based Active Inference entities.
 - Ensure PyMDP agent implementations use consistent A/B/C/D matrix conventions.
 - Preserve `ActiveNestmate`/`ActiveColony` class interfaces consumed by `CogSec.py` in `1_PREPARE/General`.
 - Track PyMDP version compatibility across all `pymdp_*` files.
-- Follow the repository's CC BY-NC-ND 4.0 license.
+- Follow the repository's CC BY 4.0 license.
 - Keep all documentation synchronized with actual contents.
 
 ## Quality Checklist

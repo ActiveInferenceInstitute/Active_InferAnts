@@ -28,4 +28,4 @@ REST APIs, knowledge management services, and external interfaces. This phase ex
 ## Version
 
 - **Framework**: Active InferAnts
-- **License**: CC BY-NC-ND 4.0
+- **License**: CC BY 4.0

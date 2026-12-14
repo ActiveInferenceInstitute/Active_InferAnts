@@ -16,7 +16,7 @@ Meta-level systems analysis and cross-system integration patterns. Implements se
 
 - Maintain meta-level abstractions that operate across other system modules.
 - Ensure `GEB.py` self-referential patterns are mathematically sound.
-- Follow the repository's CC BY-NC-ND 4.0 license.
+- Follow the repository's CC BY 4.0 license.
 - Keep all documentation synchronized with actual contents.
 
 ## Quality Checklist

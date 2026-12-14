@@ -19,4 +19,4 @@ cost sensitive  — component of the Outputs subsystem in the Active InferAnts f
 ## Version
 
 - **Framework**: Active InferAnts
-- **License**: CC BY-NC-ND 4.0
+- **License**: CC BY 4.0

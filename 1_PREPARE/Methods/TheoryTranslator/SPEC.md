@@ -17,4 +17,4 @@ Tools for translating theoretical Active Inference concepts across disciplinary 
 ## Version
 
 - **Framework**: Active InferAnts
-- **License**: CC BY-NC-ND 4.0
+- **License**: CC BY 4.0

@@ -23,4 +23,4 @@ Active Inference implementation in Tcl, using dicts, lists, and dynamic typing f
 
 ## License
 
-CC BY-NC-ND 4.0
+CC BY 4.0
