@@ -1,20 +1,13 @@
 {
-  "schema": "aii-host-skill-bundle/v1",
+  "host_baseline": "096d4d2734ed14f1ac567cab03cc76a5658c2f4a",
   "host_repository": "ActiveInferenceInstitute/Active_InferAnts",
-  "host_baseline": "b52fa1a79afa56db9549f758d443cde0bcdcace5",
-  "skills_source": {
-    "repository": "ActiveInferenceInstitute/aii-active-inference-skills",
-    "commit": "a51b4323f4aab07011948cb223203b9410a256e5"
-  },
+  "schema": "aii-host-skill-bundle/v1",
   "selected_ids": [
     "aii-reproduce-artifact",
     "aii-trace-research-claim",
     "aii-validate-gnn"
   ],
   "selection": {
-    "repository": "ActiveInferenceInstitute/Active_InferAnts",
-    "revision": "cb27e2226b528fc64bbadabc71d214c29eefa67f",
-    "url": "https://github.com/ActiveInferenceInstitute/Active_InferAnts/blob/cb27e2226b528fc64bbadabc71d214c29eefa67f/docs/RUN_GUIDE.md",
     "direct_skills": [
       "aii-reproduce-artifact",
       "aii-validate-gnn"
@@ -22,19 +15,26 @@
     "prerequisite_skills": [
       "aii-trace-research-claim"
     ],
+    "repository": "ActiveInferenceInstitute/Active_InferAnts",
+    "revision": "cb27e2226b528fc64bbadabc71d214c29eefa67f",
     "routes": [
       {
-        "route_id": "repo-782172228",
+        "qualification": "reference",
         "revision": "cb27e2226b528fc64bbadabc71d214c29eefa67f",
-        "url": "https://github.com/ActiveInferenceInstitute/Active_InferAnts/blob/cb27e2226b528fc64bbadabc71d214c29eefa67f/docs/RUN_GUIDE.md",
+        "route_id": "repo-782172228",
+        "run_ids": [],
         "runtime": null,
         "skills": [
           "aii-validate-gnn",
           "aii-reproduce-artifact"
         ],
-        "qualification": "reference",
-        "run_ids": []
+        "url": "https://github.com/ActiveInferenceInstitute/Active_InferAnts/blob/cb27e2226b528fc64bbadabc71d214c29eefa67f/docs/RUN_GUIDE.md"
       }
-    ]
+    ],
+    "url": "https://github.com/ActiveInferenceInstitute/Active_InferAnts/blob/cb27e2226b528fc64bbadabc71d214c29eefa67f/docs/RUN_GUIDE.md"
+  },
+  "skills_source": {
+    "commit": "bf2042e70430b9ec5787559c7fca26b87d3c15aa",
+    "repository": "ActiveInferenceInstitute/aii-active-inference-skills"
   }
 }
