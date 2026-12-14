@@ -23,7 +23,7 @@ by the repository README.
   `python scripts/validate_gnn_spec.py` or `python -m pytest tests/test_gnn_conformance.py`.
 - Keep implementations dependency-light (NumPy) and deterministic where tests rely on seeding.
 - Update `README.md` here and the parent `docs/` pages when the API changes.
-- Follow the repository's CC BY-NC-ND 4.0 license.
+- Follow the repository's CC BY 4.0 license.
 
 ## Quality Checklist
 

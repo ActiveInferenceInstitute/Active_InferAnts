@@ -16,7 +16,7 @@ REST API endpoint documentation, data models, and integration contracts.
 
 - Maintain documentation accuracy with the actual codebase.
 - Update documents when corresponding source modules change.
-- Follow the repository's CC BY-NC-ND 4.0 license.
+- Follow the repository's CC BY 4.0 license.
 - Keep all documentation synchronized with actual contents.
 
 ## Quality Checklist
