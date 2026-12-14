@@ -19,4 +19,4 @@ Grant proposal generation and analysis pipeline for Active Inference research fu
 ## Version
 
 - **Framework**: Active InferAnts
-- **License**: CC BY-NC-ND 4.0
+- **License**: CC BY 4.0

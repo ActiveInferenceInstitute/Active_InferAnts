@@ -13,7 +13,7 @@ ASCII-based cellular automata system exploring emergent behavior through Active 
 ## Agent Instructions
 
 - Maintain cellular automata rule consistency.
-- Follow the repository's CC BY-NC-ND 4.0 license.
+- Follow the repository's CC BY 4.0 license.
 - Keep all documentation synchronized with actual contents.
 
 ## Quality Checklist

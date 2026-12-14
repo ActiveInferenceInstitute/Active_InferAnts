@@ -15,7 +15,7 @@ TheBrain knowledge graph node export (UUID: 15199dd2-fe05-4f0c-9841-72106f52f556
 - Maintain data provenance documentation.
 - Document data schemas and formats.
 - Track data freshness and update procedures.
-- Follow the repository's CC BY-NC-ND 4.0 license.
+- Follow the repository's CC BY 4.0 license.
 - Maintain consistency with parent and sibling directory conventions.
 - Keep all documentation synchronized with actual contents.
 

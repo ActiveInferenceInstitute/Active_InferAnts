@@ -15,4 +15,4 @@ Source subdirectory for the Scala — functional/OO hybrid JVM implementation im
 ## Version
 
 - **Framework**: Active InferAnts
-- **License**: CC BY-NC-ND 4.0
+- **License**: CC BY 4.0

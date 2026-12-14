@@ -29,7 +29,7 @@ Entity-specific grant data and research profiles for proposal generation.
 ## Agent Instructions
 
 - Maintain content accuracy and currency.
-- Follow the repository's CC BY-NC-ND 4.0 license.
+- Follow the repository's CC BY 4.0 license.
 - Keep all documentation synchronized with actual contents.
 
 ## Quality Checklist

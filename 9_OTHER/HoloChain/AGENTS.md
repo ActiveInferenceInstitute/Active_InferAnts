@@ -18,7 +18,7 @@ Holochain integration for decentralized agent coordination.
 - Maintain integration code quality and API contract documentation.
 - Track upstream dependency versions and breaking changes.
 - Document authentication and configuration requirements.
-- Follow the repository's CC BY-NC-ND 4.0 license.
+- Follow the repository's CC BY 4.0 license.
 - Keep all documentation synchronized with actual contents.
 
 ## Quality Checklist

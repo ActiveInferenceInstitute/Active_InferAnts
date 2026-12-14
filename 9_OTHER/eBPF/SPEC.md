@@ -24,4 +24,4 @@ Extended Berkeley Packet Filter integration for kernel-level Active Inference ob
 ## Version
 
 - **Framework**: Active InferAnts
-- **License**: CC BY-NC-ND 4.0
+- **License**: CC BY 4.0

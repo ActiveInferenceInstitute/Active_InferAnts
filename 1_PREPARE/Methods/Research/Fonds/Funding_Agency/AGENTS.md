@@ -22,7 +22,7 @@ Funding agency profiles and grant documentation for 8 research funding sources r
 - Maintain funding agency profile accuracy.
 - Track grant program deadlines and eligibility.
 - Ensure grant documentation is current.
-- Follow the repository's CC BY-NC-ND 4.0 license.
+- Follow the repository's CC BY 4.0 license.
 - Keep all documentation synchronized with actual contents.
 
 ## Quality Checklist

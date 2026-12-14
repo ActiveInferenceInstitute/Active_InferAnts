@@ -25,4 +25,4 @@ PCA Analysis visualization outputs from grant meta-analysis.
 ## Version
 
 - **Framework**: Active InferAnts
-- **License**: CC BY-NC-ND 4.0
+- **License**: CC BY 4.0

@@ -32,4 +32,4 @@ Output data from 3R legal analysis processing.
 ## Version
 
 - **Framework**: Active InferAnts
-- **License**: CC BY-NC-ND 4.0
+- **License**: CC BY 4.0

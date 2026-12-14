@@ -295,7 +295,7 @@ Each implementation should include:
 
 ## License
 
-This collection of implementations is provided under the CC BY-NC-ND 4.0 License consistent with the parent Active InferAnts framework.
+This collection of implementations is provided under the CC BY 4.0 License consistent with the parent Active InferAnts framework.
 
 ## Acknowledgments
 

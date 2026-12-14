@@ -20,7 +20,7 @@ Analysis, statistics, categorization, and performance measurement. This phase qu
 - Ensure `specify_measure.py` enum types are consistent with measurement consumers in `4_REPORT`.
 - Preserve the functor law compliance (identity + composition) in `poly_functor.py` implementations.
 - Track schema consistency between `SimulationSummary` outputs and `ReportExecutor` inputs.
-- Follow the repository's CC BY-NC-ND 4.0 license.
+- Follow the repository's CC BY 4.0 license.
 - Keep all documentation synchronized with actual contents.
 
 ## Quality Checklist

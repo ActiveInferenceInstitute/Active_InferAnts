@@ -24,7 +24,7 @@ Exported figure assets from TheBrain mind-mapping sessions.
 ## Agent Instructions
 
 - Maintain data integrity and export versioning.
-- Follow the repository's CC BY-NC-ND 4.0 license.
+- Follow the repository's CC BY 4.0 license.
 - Keep all documentation synchronized with actual contents.
 
 ## Quality Checklist

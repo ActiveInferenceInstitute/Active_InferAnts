@@ -23,7 +23,7 @@ Literary and philosophical analysis of William Blake's works through Active Infe
 - Maintain NLP pipeline compatibility (Simple and SpaCy extractors).
 - Ensure `Blake_Entity.json` is generated from, not manually created for, the extraction scripts.
 - Track source text provenance in `William_Blake_Resources/`.
-- Follow the repository's CC BY-NC-ND 4.0 license.
+- Follow the repository's CC BY 4.0 license.
 - Keep all documentation synchronized with actual contents.
 
 ## Quality Checklist

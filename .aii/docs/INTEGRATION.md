@@ -12,7 +12,7 @@
 | Steward | Active Inference Institute |
 | Default branch | `main` |
 | Current release | — |
-| License | `CC-BY-NC-ND-4.0` |
+| License | `CC-BY-4.0` |
 | Citation | Active Inference Institute — ActiveInferAnts. |
 
 ## Federation

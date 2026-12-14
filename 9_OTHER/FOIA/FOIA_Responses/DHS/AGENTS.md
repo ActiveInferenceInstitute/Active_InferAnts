@@ -39,7 +39,7 @@ FOIA responses from Department of Homeland Security (DHS). Contains declassified
 
 - Maintain FOIA response record integrity and tracking numbers.
 - Preserve original response metadata.
-- Follow the repository's CC BY-NC-ND 4.0 license.
+- Follow the repository's CC BY 4.0 license.
 - Keep all documentation synchronized with actual contents.
 
 ## Quality Checklist

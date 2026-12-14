@@ -14,7 +14,7 @@ Structured datasets derived from FOIA responses and annual compliance reports.
 
 - Maintain data format consistency across agencies.
 - Track data freshness and update cycles.
-- Follow the repository's CC BY-NC-ND 4.0 license.
+- Follow the repository's CC BY 4.0 license.
 - Keep all documentation synchronized with actual contents.
 
 ## Quality Checklist

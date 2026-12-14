@@ -19,7 +19,7 @@ Data preparation, configuration management, research methods, agent implementati
 - Maintain phase-level documentation and inter-phase interfaces.
 - Ensure all subdirectories follow consistent patterns.
 - Track phase outputs and their consumers.
-- Follow the repository's CC BY-NC-ND 4.0 license.
+- Follow the repository's CC BY 4.0 license.
 - Maintain consistency with parent and sibling directory conventions.
 - Keep all documentation synchronized with actual contents.
 

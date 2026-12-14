@@ -20,7 +20,7 @@ Business, Operations, Legal, Technical, Social (BOLTS) framework for multi-dimen
 - Maintain the 5-dimensional BOLTS classification system.
 - Ensure each dimension has consistent internal structure.
 - Track cross-dimensional dependencies and interactions.
-- Follow the repository's CC BY-NC-ND 4.0 license.
+- Follow the repository's CC BY 4.0 license.
 - Keep all documentation synchronized with actual contents.
 
 ## Quality Checklist

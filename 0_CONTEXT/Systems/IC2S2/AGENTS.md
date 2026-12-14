@@ -25,7 +25,7 @@ International Conference on Computational Social Science related materials and A
 - Maintain the modular utility architecture (utils_*.py pattern).
 - Ensure `utils_active_inference.py` and `utils_math.py` mathematical functions are correct.
 - Track `Output/` data provenance.
-- Follow the repository's CC BY-NC-ND 4.0 license.
+- Follow the repository's CC BY 4.0 license.
 - Keep all documentation synchronized with actual contents.
 
 ## Quality Checklist

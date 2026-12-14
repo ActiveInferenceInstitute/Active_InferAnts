@@ -17,7 +17,7 @@ Augmented Active Inference systems extending baseline models with enhanced capab
 - Maintain the `docs/` → `scripts/` → `tests/` development workflow.
 - Ensure test coverage for all augmented features.
 - Track enhancement delta over baseline Active Inference.
-- Follow the repository's CC BY-NC-ND 4.0 license.
+- Follow the repository's CC BY 4.0 license.
 - Keep all documentation synchronized with actual contents.
 
 ## Quality Checklist

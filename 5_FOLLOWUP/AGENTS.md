@@ -25,7 +25,7 @@ orchestration. Service-backed execution requires real providers not included her
   Distinguish local formatting/finalization from external effects.
 - Preserve the session lifecycle: prepare → run → post-session tasks → status update.
 - Track the feedback loop: follow-up outputs should inform future `1_PREPARE` configurations.
-- Follow the repository's CC BY-NC-ND 4.0 license.
+- Follow the repository's CC BY 4.0 license.
 - Keep all documentation synchronized with actual contents.
 
 ## Quality Checklist

@@ -24,7 +24,7 @@ Security, compression, hashing, and general-purpose utility modules. Provides th
 - Ensure `security_base.py` abstract interfaces are implemented by all concrete security modules.
 - Preserve the security orchestrator → monitor → mesh layered architecture.
 - Track upstream cryptographic library versions for vulnerability patches.
-- Follow the repository's CC BY-NC-ND 4.0 license.
+- Follow the repository's CC BY 4.0 license.
 - Maintain consistency with parent and sibling directory conventions.
 - Keep all documentation synchronized with actual contents.
 

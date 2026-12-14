@@ -21,4 +21,4 @@ Structured datasets derived from FOIA responses and annual reports.
 ## Version
 
 - **Framework**: Active InferAnts
-- **License**: CC BY-NC-ND 4.0
+- **License**: CC BY 4.0

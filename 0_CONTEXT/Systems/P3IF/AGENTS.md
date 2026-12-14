@@ -25,7 +25,7 @@ Privacy, Policy, and Procedure Integration Framework (P3IF) for governance analy
 - Ensure database schema in `p3if.db` is consistent with `P3IF.py` models.
 - Track synthetic data generation reproducibility.
 - Preserve exported visualization structure in `P3IF_export/`.
-- Follow the repository's CC BY-NC-ND 4.0 license.
+- Follow the repository's CC BY 4.0 license.
 - Keep all documentation synchronized with actual contents.
 
 ## Quality Checklist
