@@ -28,7 +28,7 @@ For numerical replay, record the independently computed quantity and declared to
 
 ## First check
 
-If the user asks whether a distributed PDF is the reviewed artifact, compare that PDF’s SHA-256 and page count to the recorded publication witness. Report the checks you performed. If a numerical replay is requested and the necessary inputs are missing, retain the distribution check and name the missing replay input.
+Check the archived PDF against its edition witness and return the expected and actual SHA-256 and page counts. For a second file with the same title and page count but a different digest, preserve it separately and report a byte mismatch. If the user also asks for a rerun and its inputs are unavailable, retain the archive finding and report the missing replay inputs separately.
 
 ## Choose a reference
 
