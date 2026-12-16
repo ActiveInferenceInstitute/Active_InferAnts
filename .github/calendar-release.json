@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "repository": "ActiveInferenceInstitute/Active_InferAnts",
+  "tag": "v2026.12.16",
+  "mode": "snapshot",
+  "anchors": [
+    "pyproject.toml",
+    "release-manifest.tsv",
+    ".github/workflows/ci.yml"
+  ],
+  "rationale": "The calendar label covers the multilingual repository while the Python, JavaScript, TypeScript and Rust examples retain independent manifests."
+}
