@@ -30,37 +30,42 @@ function describeError(error: unknown): string {
 export class ActiveInferenceAgent {
     private readonly config: AgentConfig;
     private readonly generativeModel: GenerativeModel;
+    private readonly maxEntropy: number;
+    private readonly maxUncertaintyWeight: number;
     private beliefState: BeliefState;
     private history: AgentHistory;
 
     constructor(config: AgentConfig) {
-        this.config = this.validateConfig(config);
+        const { nStates, nObservations, nActions, learningRate, uncertaintyWeight, precision } = config;
+
+        if (!Number.isSafeInteger(nStates) || nStates < 1) {
+            throw new BeliefUpdateError('Number of states must be a positive safe integer');
+        }
+        if (!Number.isSafeInteger(nObservations) || nObservations < 1) {
+            throw new BeliefUpdateError('Number of observations must be a positive safe integer');
+        }
+        if (!Number.isSafeInteger(nActions) || nActions < 1) {
+            throw new PolicySelectionError('Number of actions must be a positive safe integer');
+        }
+        if (!Number.isFinite(learningRate) || learningRate <= 0 || learningRate > 1) {
+            throw new BeliefUpdateError('Learning rate must be finite and in (0, 1]');
+        }
+        if (!Number.isFinite(uncertaintyWeight) || uncertaintyWeight < 0) {
+            throw new BeliefUpdateError('Uncertainty weight must be finite and non-negative');
+        }
+        this.maxEntropy = Math.log2(nStates);
+        this.maxUncertaintyWeight = this.maxEntropy === 0 ? Number.MAX_VALUE : Number.MAX_VALUE / this.maxEntropy;
+        if (uncertaintyWeight > this.maxUncertaintyWeight) {
+            throw new BeliefUpdateError(`Uncertainty weight must not exceed ${this.maxUncertaintyWeight} for ${nStates} states`);
+        }
+        if (!Number.isFinite(precision) || precision <= 0) {
+            throw new PolicySelectionError('Precision must be finite and positive');
+        }
+
+        this.config = { nStates, nObservations, nActions, learningRate, uncertaintyWeight, precision };
         this.generativeModel = this.initializeGenerativeModel();
         this.beliefState = this.initializeBeliefState();
         this.history = this.initializeHistory();
-    }
-
-    /**
-     * Validate agent configuration
-     */
-    private validateConfig(config: AgentConfig): AgentConfig {
-        if (config.nStates < 1) {
-            throw new BeliefUpdateError('Number of states must be positive');
-        }
-        if (config.nObservations < 1) {
-            throw new BeliefUpdateError('Number of observations must be positive');
-        }
-        if (config.nActions < 1) {
-            throw new PolicySelectionError('Number of actions must be positive');
-        }
-        if (config.learningRate <= 0 || config.learningRate > 1) {
-            throw new BeliefUpdateError('Learning rate must be in (0, 1]');
-        }
-        if (config.uncertaintyWeight < 0) {
-            throw new BeliefUpdateError('Uncertainty weight must be non-negative');
-        }
-
-        return config;
     }
 
     /**
@@ -89,6 +94,7 @@ export class ActiveInferenceAgent {
      */
     private initializeLikelihoodMatrix(nObservations: number, nStates: number): Matrix {
         const data: number[][] = [];
+        const columnSums = new Array<number>(nStates).fill(0);
 
         for (let obs = 0; obs < nObservations; obs++) {
             const row: number[] = [];
@@ -97,11 +103,18 @@ export class ActiveInferenceAgent {
                 const isDiagonal = obs === state % nObservations;
                 const baseProb = isDiagonal ? 0.7 : 0.1;
                 const noise = (Math.random() - 0.5) * 0.2;
-                row.push(Math.max(0, Math.min(1, baseProb + noise)));
+                const weight = Math.max(0, Math.min(1, baseProb + noise));
+                row.push(weight);
+                columnSums[state] = (columnSums[state] as number) + weight;
             }
-            // Normalize row
-            const sum = row.reduce((a, b) => a + b, 0);
-            data.push(row.map(x => x / sum));
+            data.push(row);
+        }
+
+        // Each state has a positive diagonal weight; normalize P(o|s) over observations.
+        for (const row of data) {
+            row.forEach((weight, state) => {
+                row[state] = weight / (columnSums[state] as number);
+            });
         }
 
         return math.matrix(data);
@@ -266,11 +279,17 @@ export class ActiveInferenceAgent {
             // Calculate pragmatic value (surprise about preferred observations)
             const pragmaticValue = this.calculatePragmaticValue(predictedBeliefs);
 
-            // Calculate epistemic value (information gain)
-            const epistemicValue = this.calculateEpistemicValue(predictedBeliefs);
-
-            // Total EFE
-            const expectedFE = pragmaticValue - this.config.uncertaintyWeight * epistemicValue;
+            // Shannon entropy cannot exceed log2(nStates), even if the sum rounds above it.
+            const epistemicValue = Math.min(this.calculateEntropy(predictedBeliefs), this.maxEntropy);
+            const { uncertaintyWeight } = this.config;
+            // At the rounded weight limit, direct multiplication can overflow.
+            const weightedEntropy = this.maxEntropy > 0 && uncertaintyWeight === this.maxUncertaintyWeight
+                ? (epistemicValue / this.maxEntropy) * Number.MAX_VALUE
+                : uncertaintyWeight * epistemicValue;
+            const expectedFE = pragmaticValue - weightedEntropy;
+            if (!Number.isFinite(expectedFE)) {
+                throw new PolicySelectionError('Expected free energy must be finite');
+            }
 
             return {
                 variational: this.calculateVariationalFreeEnergy(),
@@ -317,13 +336,6 @@ export class ActiveInferenceAgent {
         }
 
         return pragmaticValue;
-    }
-
-    /**
-     * Calculate epistemic value (information gain)
-     */
-    private calculateEpistemicValue(predictedBeliefs: Vector): number {
-        return this.calculateEntropy(predictedBeliefs);
     }
 
     /**
