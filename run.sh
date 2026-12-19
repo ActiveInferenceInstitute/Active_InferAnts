@@ -71,6 +71,21 @@ usage() {
         printf '  %-10s %s\n' "${entry%%|*}" "${entry#*|}"
     done
     printf '\nInterpreter: $PYTHON if set, else .venv/bin/python, else python3.\n'
+    printf 'The gnn, test-full, gate, and metrics arms require Node.js 22, 24, or 26 on PATH.\n'
+    printf 'The gnn and test-full test runs write JUnit XML under .cache/test-reports/.\n'
+}
+
+require_gnn_node() {
+    local version
+    if ! version=$(node --version 2>/dev/null); then
+        version="node not found on PATH or could not run"
+    elif [[ $version =~ ^v(22|24|26)\.[0-9]+\.[0-9]+$ ]]; then
+        return 0
+    fi
+    printf 'run.sh: the Gaussian checkpoint requires Node.js 22, 24, or 26 (found: %s).\n' \
+        "$version" >&2
+    printf 'Install a supported Node.js LTS release from https://nodejs.org/ and put node on PATH.\n' >&2
+    return 2
 }
 
 section() {
@@ -99,7 +114,7 @@ test_full() {
     prepare_gnn
     gnn_reader
     section "test-full: pytest"
-    "$PY" -m pytest -q
+    "$PY" -m pytest -q --junitxml=.cache/test-reports/test-full.xml
 }
 
 docs() {
@@ -256,7 +271,7 @@ gnn() {
     section "gnn: validate_gnn_spec.py"
     "$PY" scripts/validate_gnn_spec.py
     section "gnn: pytest -m gnn"
-    "$PY" -m pytest -q -m gnn
+    "$PY" -m pytest -q -m gnn --junitxml=.cache/test-reports/gnn.xml
 }
 
 metrics() {
@@ -277,6 +292,9 @@ if [ $# -eq 0 ]; then
 fi
 
 for arm in "$@"; do
+    case "$arm" in
+        gnn|test-full|gate|metrics) require_gnn_node ;;
+    esac
     case "$arm" in
         setup) setup ;;
         lint) lint ;;
