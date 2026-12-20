@@ -52,6 +52,11 @@ jobs:
         run: ./run.sh docs
       - name: Fast tests
         run: ./run.sh test-fast
+      - name: Select Node.js 24 for GNN conformance
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
       # The gnn selection complements test-fast; test-full would repeat it.
       # Parses only gnn/gaussian_agent.gnn.md at gnn/upstream.json's revision.
       - name: GNN conformance

@@ -124,9 +124,11 @@ GNN extractor and checks the extracted matrices and parameters against the
 framework agent, including that `infer()` performs exactly the declared Gaussian
 posterior update; the tests assert the pin record through the shared reader, the
 specification's required sections, the declared dimensions, and that a mutated
-model is rejected. The module is marked `gnn`, so `./run.sh test-fast` needs no
-GNN checkout; when `GNN_ROOT` selects a checkout explicitly, an unusable
-checkout fails rather than skips. When editing the specification,
+model is rejected. A mandatory Gaussian checkpoint compares one Python posterior
+update with an independent Node.js test oracle; it does not compare maintained
+language ports. The module is marked `gnn`, so `./run.sh test-fast` needs neither
+Node.js nor a GNN checkout. When `GNN_ROOT` selects a checkout explicitly, an
+unusable checkout fails rather than skips. When editing the specification,
 start from GNN's [Start Here](https://github.com/ActiveInferenceInstitute/Generalized_Notation_Notation/blob/v6.0.0/docs/START_HERE.md),
 [framework integration guide](https://github.com/ActiveInferenceInstitute/Generalized_Notation_Notation/blob/v6.0.0/docs/gnn/integration/framework_integration_guide.md),
 and [syntax reference](https://github.com/ActiveInferenceInstitute/Generalized_Notation_Notation/blob/v6.0.0/docs/gnn/reference/gnn_syntax.md).
@@ -137,6 +139,12 @@ discipline, and the drift guard these checks implement), see GNN's
 ### Local PR validation
 
 Use Python 3.12 and uv to validate the exact PR head in a clean checkout.
+For the full gate, install a supported [Node.js LTS release](https://nodejs.org/en/download)
+(22, 24, or 26) and make sure `node` is on `PATH`. The GNN arm checks Node.js
+before preparing the parser; the test oracle needs no npm dependencies.
+`./run.sh setup` installs only the locked Python environment, and `setup`,
+`lint`, `docs`, and `test-fast` do not require Node.js.
+
 Confirm that the checkout matches the open PR before running the gate.
 
 ```sh
@@ -149,6 +157,7 @@ test -z "$(git status --porcelain=v1 --untracked-files=all </dev/null)"
 ```
 
 ```sh
+node --version  # expect v22.x, v24.x, or v26.x
 UV_PYTHON=3.12 ./run.sh setup lint docs test-fast gnn
 ```
 
@@ -609,7 +618,9 @@ Active InferAnts includes a sophisticated testing framework that ensures reliabi
 ### Running Tests
 
 The repository's single check entry point is `./run.sh`; each arm is the exact
-command CI runs (see [`docs/RUN_GUIDE.md`](docs/RUN_GUIDE.md)):
+command CI runs (see [`docs/RUN_GUIDE.md`](docs/RUN_GUIDE.md)). Before running
+`gnn`, `test-full`, `gate`, or `metrics`, install Node.js as described in
+[Local PR validation](#local-pr-validation):
 
 ```bash
 ./run.sh setup        # one locked environment: uv sync --locked --extra dev --extra docs
