@@ -30,8 +30,8 @@ gnn-marked module to test-fast), so nothing is run twice by the gate.
 | Selection | Tests |
 |---|---:|
 | `pytest -m "not gnn"` (test-fast) | 188 |
-| `pytest -m gnn` (gnn) | 7 |
-| `pytest` (test-full) | 195 |
+| `pytest -m gnn` (gnn) | 11 |
+| `pytest` (test-full) | 199 |
 
 ## Repository inventory
 
@@ -139,8 +139,8 @@ distribution; no hosted-CI speedup is inferred.
   "counts": {
     "docs_markdown": 95,
     "tests_fast": 188,
-    "tests_full": 195,
-    "tests_gnn": 7,
+    "tests_full": 199,
+    "tests_gnn": 11,
     "tracked_markdown": 2371,
     "tracked_python": 277
   },
