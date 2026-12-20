@@ -12,7 +12,12 @@ only gate; a green local run is not proof that a hosted job has run.
 Use uv 0.13.7, the version installed by the pinned Institute composite action.
 Dependencies are declared in `pyproject.toml`; the universal `uv.lock` is shared
 by local setup and every CI interpreter. Refresh it with `uv lock` after an
-intentional dependency change, then run:
+intentional dependency change.
+
+Before running `gnn`, `test-full`, `gate`, or `metrics`, install
+[Node.js](https://nodejs.org/en/download) 22, 24, or 26 and make sure `node`
+is on `PATH`. The Gaussian checkpoint test uses it as an independent oracle.
+`setup`, `lint`, `test-fast`, and `docs` do not require Node.js.
 
 ```bash
 ./run.sh setup                   # uv sync --locked --extra dev --extra docs
@@ -74,6 +79,8 @@ Both job definitions use the exact composite action
 `ActiveInferenceInstitute/.github/.github/actions/setup-python-uv@7159e67315330aac8e414aebae0ad1e999a41448`.
 It installs uv and the requested Python and caches uv dependencies keyed by
 `uv.lock`; it does not install this project. `./run.sh setup` owns that step.
+The `gnn-conformance` job uses the pinned `actions/setup-node` action to select
+Node.js 24 before running `gnn`, rather than relying on the runner's default.
 
 ## The GNN arm
 

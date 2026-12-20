@@ -81,6 +81,20 @@ const config: AgentConfig = {
 const agent = new ActiveInferenceAgent(config);
 ```
 
+`nStates`, `nObservations`, and `nActions` must be positive safe integers. The
+three counts can differ. `learningRate` must be finite and in `(0, 1]`, and
+`precision` must be finite and strictly positive. `uncertaintyWeight` must be
+finite and non-negative. For more than one state it must not exceed
+`Number.MAX_VALUE / Math.log2(nStates)`: the maximum Shannon entropy is
+`log2(nStates)` bits, so this limit keeps the weighted entropy finite. A
+one-state model has zero entropy and accepts any finite, non-negative weight.
+
+Invalid action counts and precision raise `PolicySelectionError`; other
+invalid settings, including weights above the limit, raise `BeliefUpdateError`.
+Policy scoring raises `PolicySelectionError` if an expected free energy score
+is non-finite rather than selecting an action. The agent keeps its own copy
+of these settings.
+
 ### Perception-Action Cycle
 
 ```typescript
@@ -110,12 +124,16 @@ try {
 
 ### Generative Model
 
-The implementation uses a complete generative model:
+The agent uses these shapes and index conventions:
 
-- **A Matrix**: Likelihood mapping `p(o|s)` - probability of observations given states
-- **B Matrix**: Transition model `p(s'|s,a)` - state transitions given actions
-- **C Vector**: Preferences `p(o)` - preferred observations
-- **D Vector**: Prior beliefs `p(s)` - initial state beliefs
+- **A** (`nObservations × nStates`): `A[observation, state]` is `p(o|s)`.
+  Each state column sums to 1 across observations.
+- **B** (`nActions` matrices, each `nStates × nStates`):
+  `B[action][fromState, toState]` is `p(s'|s,a)`. Each source-state row sums
+  to 1 across destination states.
+- **C** (`1 × nObservations`): a row of observation preference weights.
+- **D** (`1 × nStates`): the prior over states. Current and updated beliefs
+  use the same row shape.
 
 ### Free Energy Minimization
 
