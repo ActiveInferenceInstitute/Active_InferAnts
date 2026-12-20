@@ -1,5 +1,7 @@
 # AGENTS.md — Active InferAnts
 
+Start with [the run guide](docs/RUN_GUIDE.md) and the nearest directory guide. For quality work, record the failing check, narrow the change to its cause and rerun that check before the full gate. Keep review notes separate from measured test results.
+
 > Agent guidance for the `.` directory within the Active InferAnts framework.
 
 ## Purpose
