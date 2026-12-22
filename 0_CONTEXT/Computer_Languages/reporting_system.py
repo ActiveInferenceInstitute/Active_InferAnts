@@ -19,9 +19,6 @@ import seaborn as sns
 import pandas as pd
 import numpy as np
 from datetime import datetime
-import plotly.express as px
-import plotly.graph_objects as go
-from plotly.subplots import make_subplots
 
 def _configure_plot_style() -> None:
     """Configure matplotlib and seaborn global style — called at entry point, not import time."""
@@ -137,7 +134,7 @@ class ActiveInferenceAnalyzer:
 
             if result.get("success"):
                 print(f"   ⏱️  Time: {result.get('execution_time', 0):.2f}s")
-                print(f"   📊 Memory: {result.get('memory_used', 0) / 1024 / 1024:.1f} MB")
+                print(f"   📊 Memory: {result.get('memory_used_mb', 0):.1f} MB")
             else:
                 print(f"   ❌ Failed: {result.get('error', 'Unknown error')}")
 
@@ -206,7 +203,7 @@ class ActiveInferenceAnalyzer:
     def _create_memory_plot(self, successful_impls: Dict[str, Dict[str, Any]]):
         """Create memory usage plot."""
         languages = list(successful_impls.keys())
-        memory_usage = [result["memory_used"] / 1024 / 1024 for result in successful_impls.values()]  # MB
+        memory_usage = [result["memory_used_mb"] for result in successful_impls.values()]
 
         plt.figure(figsize=(12, 6))
         bars = plt.bar(languages, memory_usage, color='lightcoral')
@@ -318,7 +315,7 @@ def main():
     Path("visualizations").mkdir(exist_ok=True)
 
     # Initialize analyzer
-    analyzer = ActiveInferenceAnalyzer()
+    analyzer = ActiveInferenceAnalyzer(Path(__file__).resolve().parent)
 
     # Show discovered implementations
     print("📁 Discovered implementations:")

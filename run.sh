@@ -22,13 +22,16 @@ set -euo pipefail
 ROOT=$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 cd "$ROOT"
 
-if [ -n "${PYTHON:-}" ]; then
-    PY=$PYTHON
-elif [ -x "$ROOT/.venv/bin/python" ]; then
-    PY=$ROOT/.venv/bin/python
-else
-    PY=python3
-fi
+resolve_python() {
+    if [ -n "${PYTHON:-}" ]; then
+        PY=$PYTHON
+    elif [ -x "$ROOT/.venv/bin/python" ]; then
+        PY=$ROOT/.venv/bin/python
+    else
+        PY=python3
+    fi
+}
+resolve_python
 
 # The lint surface: executable code this repository maintains. The
 # multi-language implementation corpus under 0_CONTEXT/, the research corpora
@@ -95,6 +98,8 @@ section() {
 setup() {
     section "setup: uv sync --locked --extra dev --extra docs"
     uv sync --locked --extra dev --extra docs --python "${UV_PYTHON:-$PY}"
+    # Later arms in the same call must use the environment just created.
+    resolve_python
 }
 
 lint() {

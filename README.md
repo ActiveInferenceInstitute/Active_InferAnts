@@ -662,6 +662,9 @@ python3 0_CONTEXT/Computer_Languages/test_suite.py
 Comprehensive performance analysis across all language implementations:
 
 ```bash
+# The benchmark and report commands also need psutil
+python3 -m pip install psutil
+
 # Run performance benchmarks
 python3 0_CONTEXT/Computer_Languages/master_controller.py benchmark
 
@@ -669,7 +672,7 @@ python3 0_CONTEXT/Computer_Languages/master_controller.py benchmark
 python3 0_CONTEXT/Computer_Languages/master_controller.py report
 
 # View interactive performance dashboard
-python3 0_CONTEXT/Computer_Languages/status_dashboard.sh
+bash 0_CONTEXT/Computer_Languages/status_dashboard.sh
 ```
 
 ### Performance Metrics
@@ -803,7 +806,7 @@ python3 0_CONTEXT/Computer_Languages/config_manager.py --install <language>
 python3 0_CONTEXT/Computer_Languages/master_controller.py benchmark
 
 # Check system resources
-python3 0_CONTEXT/Computer_Languages/status_dashboard.sh
+bash 0_CONTEXT/Computer_Languages/status_dashboard.sh
 ```
 
 ### Debug Mode
