@@ -22,7 +22,7 @@ class ActiveInferenceController:
     """Master controller for all Active Inference implementations."""
 
     def __init__(self):
-        self.root_dir = Path(__file__).parent
+        self.root_dir = Path(__file__).resolve().parent
         self.output_dir = self.root_dir / "output"
         self.output_dir.mkdir(exist_ok=True)
 
@@ -60,62 +60,56 @@ class ActiveInferenceController:
 
         dashboard_script = self.root_dir / "status_dashboard.sh"
         if dashboard_script.exists():
-            subprocess.run(["bash", str(dashboard_script)], cwd=str(self.root_dir))
-        else:
-            print("❌ Status dashboard not found")
+            return subprocess.run(["bash", str(dashboard_script)], cwd=str(self.root_dir)).returncode
+        print("❌ Status dashboard not found")
+        return 1
 
     def run_implementations(self, args):
         """Run language implementations."""
         if args.language:
             # Run specific language
-            self._run_language(args.language)
-        else:
-            # Run all implementations
-            self._run_all_languages()
+            return self._run_language(args.language)
+        # Run all implementations
+        return self._run_all_languages()
 
     def run_benchmarks(self, args):
         """Run comprehensive benchmarks."""
         print("🧪 Running comprehensive benchmarks...")
-
-        # Run Python benchmarking system
-        analyzer_script = self.root_dir / "reporting_system.py"
-        if analyzer_script.exists():
-            cmd = [sys.executable, str(analyzer_script)]
-            subprocess.run(cmd)
-        else:
-            print("❌ Benchmarking system not found")
+        return self._run_reporting_system()
 
     def generate_report(self, args):
         """Generate comprehensive reports."""
         print("📊 Generating comprehensive reports...")
 
-        # Run reporting system
-        report_script = self.root_dir / "reporting_system.py"
-        if report_script.exists():
-            cmd = [sys.executable, str(report_script)]
-            subprocess.run(cmd)
+        status = self._run_reporting_system()
 
         # Generate dependency report
         deps_script = self.root_dir / "config_manager.py"
         if deps_script.exists():
+            # config_manager.py saves dependency_report.txt in its working directory
             cmd = [sys.executable, str(deps_script), "--all"]
-            result = subprocess.run(cmd, capture_output=True, text=True)
-            with open(self.output_dir / "dependency_report.txt", "w") as f:
-                f.write(result.stdout)
+            result = subprocess.run(cmd, stdout=subprocess.DEVNULL, cwd=str(self.output_dir))
+            status = status or result.returncode
 
-        print("📄 Reports generated in 'output/' directory")
+        if status == 0:
+            print(f"📄 Reports generated in {self.output_dir}")
+        else:
+            print("❌ Report generation failed; see the errors above")
+        return status
 
     def create_visualizations(self, args):
         """Create comprehensive visualizations."""
         print("📈 Creating visualizations...")
+        # The reporting system includes visualizations
+        return self._run_reporting_system()
 
-        # Run reporting system which includes visualizations
-        report_script = self.root_dir / "reporting_system.py"
-        if report_script.exists():
-            cmd = [sys.executable, str(report_script)]
-            subprocess.run(cmd)
-        else:
-            print("❌ Visualization system not found")
+    def _run_reporting_system(self) -> int:
+        """Benchmark every implementation; reports are written to output/."""
+        script = self.root_dir / "reporting_system.py"
+        if not script.exists():
+            print("❌ reporting_system.py not found")
+            return 1
+        return subprocess.run([sys.executable, str(script)], cwd=str(self.output_dir)).returncode
 
     def manage_dependencies(self, args):
         """Manage dependencies for all languages."""
@@ -125,9 +119,9 @@ class ActiveInferenceController:
                 cmd = [sys.executable, str(deps_script), "--install", args.language]
             else:
                 cmd = [sys.executable, str(deps_script), "--all"]
-            subprocess.run(cmd)
-        else:
-            print("❌ Dependency manager not found")
+            return subprocess.run(cmd).returncode
+        print("❌ Dependency manager not found")
+        return 1
 
     def test_implementations(self, args):
         """Test language implementations."""
@@ -140,13 +134,23 @@ class ActiveInferenceController:
                 cmd = [str(run_all_script), args.language]
             else:
                 cmd = [str(run_all_script), "--sequential"]
-            subprocess.run(cmd)
-        else:
-            print("❌ Test runner not found")
+            return subprocess.run(cmd).returncode
+        print("❌ Test runner not found")
+        return 1
 
     def clean_outputs(self, args):
         """Clean output files and directories."""
         print("🧹 Cleaning output files...")
+
+        # Some matching figures and documents are committed; never delete those.
+        listing = subprocess.run(
+            ["git", "-C", str(self.root_dir), "ls-files", "-z"],
+            capture_output=True, text=True,
+        )
+        if listing.returncode != 0:
+            print("❌ Not a Git checkout: cannot tell generated files from committed ones")
+            return 1
+        tracked = {self.root_dir / name for name in listing.stdout.split("\0") if name}
 
         # Clean common output files
         patterns = [
@@ -160,7 +164,7 @@ class ActiveInferenceController:
         cleaned = 0
         for pattern in patterns:
             for file in self.root_dir.glob(pattern):
-                if file.is_file():
+                if file.is_file() and file not in tracked:
                     file.unlink()
                     cleaned += 1
 
@@ -219,18 +223,18 @@ class ActiveInferenceController:
 
         if run_script.exists():
             print(f"🚀 Running {language} implementation...")
-            subprocess.run(["bash", str(run_script)], cwd=str(lang_dir))
-        else:
-            print(f"❌ {language} implementation not found at {lang_dir}")
+            return subprocess.run(["bash", str(run_script)], cwd=str(lang_dir)).returncode
+        print(f"❌ {language} implementation not found at {lang_dir}")
+        return 1
 
     def _run_all_languages(self):
         """Run all language implementations."""
         run_all_script = self.root_dir / "run_all.sh"
         if run_all_script.exists():
             print("🚀 Running all implementations...")
-            subprocess.run([str(run_all_script), "--sequential"])
-        else:
-            print("❌ run_all.sh not found")
+            return subprocess.run([str(run_all_script), "--sequential"]).returncode
+        print("❌ run_all.sh not found")
+        return 1
 
 def create_argument_parser():
     """Create the argument parser."""
@@ -244,8 +248,8 @@ Examples:
   python master_controller.py run python          # Run Python implementation
   python master_controller.py benchmark           # Run benchmarks
   python master_controller.py report              # Generate reports
-  python master_controller.py deps --all          # Check all dependencies
-  python master_controller.py deps python         # Check Python dependencies
+  python master_controller.py deps                # Check all dependencies
+  python master_controller.py deps python         # Install Python dependencies
   python master_controller.py setup               # Setup environment
   python master_controller.py clean               # Clean output files
         """
@@ -281,7 +285,7 @@ def main():
 
     # Execute command
     if args.command in controller.commands:
-        controller.commands[args.command](args)
+        sys.exit(controller.commands[args.command](args) or 0)
     else:
         parser.print_help()
 
