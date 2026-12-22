@@ -28,7 +28,7 @@ The implementation leverages shell scripting features:
 ### Simulation Structure
 ```bash
 # Belief state as array
-beliefs=(0.25 0.25 0.25 0.25)
+beliefs=(0.5 0.5)
 
 # Generative model matrices
 declare -A a_matrix  # Likelihood P(o|s)
@@ -56,18 +56,17 @@ time_steps=100
 The simulation is configured through `config.sh`:
 
 ```bash
-# Simulation parameters
-CONFIG_ENVIRONMENT=("food" "danger" "safe")
-CONFIG_INITIAL_BELIEFS=("0.25" "0.25" "0.25" "0.25")
-CONFIG_PREFERENCES=("1.0" "0.0" "0.5")
-CONFIG_TRANSITION_PROBS=("0.9" "0.1" "0.1" "0.8" "0.1" "0.9")
-CONFIG_TIME_STEPS=100
-CONFIG_PRECISION=4
-
-# Output configuration
-CONFIG_OUTPUT_FILE="simulation_results.txt"
-CONFIG_LOG_LEVEL="INFO"
+CONFIG_ENVIRONMENT="left right"        # two actions
+CONFIG_INITIAL_BELIEFS="0.5 0.5"       # one per state
+CONFIG_PREFERENCES="0.7 0.3"           # one per state
+CONFIG_TRANSITION_PROBS="0.8 0.2 0.6 0.4 0.3 0.7 0.9 0.1"
+CONFIG_TIME_STEPS=15
+CONFIG_PRECISION=20                    # decimal digits
 ```
+
+The model has two states and two actions. The transition values are listed by
+action, then current state, then next state. The script stops with an error if
+the numbers of beliefs, preferences, actions and transitions do not fit together.
 
 ## Core Algorithms
 
@@ -121,8 +120,7 @@ select_action() {
 # Basic simulation
 ./Active_Shellference.sh
 
-# With custom configuration
-CONFIG_TIME_STEPS=50 ./Active_Shellference.sh
+# To change the settings, edit config.sh
 
 # With output redirection
 ./Active_Shellference.sh > results.txt

@@ -48,8 +48,26 @@ def test_go_port_runs_both_programs(tmp_path):
     assert result.stdout.count("Agent behavior:") == 10
 
 
-def test_shell_port_refuses_inconsistent_configuration(tmp_path):
+def test_shell_port_completes(tmp_path):
     result = run_port(tmp_path, "Shell", "bash", "bc")
+    assert result.returncode == 0, result.stderr
+    assert result.stderr == ""
+    assert result.stdout.count("Selected Action: ") == 15
+    assert "completed successfully" in result.stdout
+
+
+def test_shell_port_refuses_inconsistent_configuration(tmp_path):
+    port = tmp_path / "Shell"
+    shutil.copytree(LANGUAGES / "Shell", port)
+    config = port / "config.sh"
+    source = config.read_text()
+    assert source.count('"0.5 0.5"') == 1
+    config.write_text(source.replace('"0.5 0.5"', '"0.25 0.25 0.25 0.25"'))
+    if shutil.which("bc") is None:
+        pytest.skip("bc is not installed")
+    result = subprocess.run(
+        ["bash", "run.sh"], cwd=port, capture_output=True, text=True, timeout=300
+    )
     assert result.returncode != 0
     assert "4 beliefs" in result.stderr
     assert "completed successfully" not in result.stdout
@@ -62,14 +80,6 @@ def test_shell_port_normalizes_beliefs_with_a_consistent_configuration(tmp_path)
     source = script.read_text()
     assert source.count("run_simulation || exit 1") == 1
     script.write_text(source.replace("run_simulation || exit 1", ""))
-    config = port / "config.sh"
-    config.write_text(
-        config.read_text()
-        .replace('"ShellActiveInference_v1.0"', '"left right"')
-        .replace('"0.25 0.25 0.25 0.25"', '"0.5 0.5"')
-        .replace('"0.7 0.2 0.1"', '"0.7 0.3"')
-        .replace("PRECISION=1000", "PRECISION=20")
-    )
     if shutil.which("bc") is None:
         pytest.skip("bc is not installed")
     result = subprocess.run(

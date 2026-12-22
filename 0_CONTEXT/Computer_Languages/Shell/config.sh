@@ -5,21 +5,21 @@
 # This file contains all configurable parameters for the simulation
 #########################################################################
 
-# Environment Configuration
-export CONFIG_ENVIRONMENT="ShellActiveInference_v1.0"
+# Actions, separated by spaces
+export CONFIG_ENVIRONMENT="left right"
 
-# Initial Beliefs (probabilities for 4 states)
-export CONFIG_INITIAL_BELIEFS="0.25 0.25 0.25 0.25"
+# Initial Beliefs (probabilities for 2 states)
+export CONFIG_INITIAL_BELIEFS="0.5 0.5"
 
-# Agent Preferences (desired observations for 3 observation types)
-export CONFIG_PREFERENCES="0.7 0.2 0.1"
+# Agent Preferences (one per state)
+export CONFIG_PREFERENCES="0.7 0.3"
 
-# Transition Probabilities (state transitions for 2 actions)
+# Transition Probabilities (2 actions x 2 states x 2 states, each row sums to 1)
 export CONFIG_TRANSITION_PROBS="0.8 0.2 0.6 0.4 0.3 0.7 0.9 0.1"
 
-# Simulation Parameters
+# Simulation Parameters (precision is the number of decimal digits in bc)
 export CONFIG_TIME_STEPS=15
-export CONFIG_PRECISION=1000
+export CONFIG_PRECISION=20
 
 
 #########################################################################
