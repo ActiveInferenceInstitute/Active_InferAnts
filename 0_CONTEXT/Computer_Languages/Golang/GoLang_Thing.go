@@ -1,11 +1,9 @@
 package main
 
 import (
-	"errors"
 	"fmt"
+	"log"
 	"math/rand"
-	"sync"
-	"time"
 )
 
 // BayesianGraph represents the Bayesian network of perception-action cycles, encapsulating the Markov Blanket components.
@@ -70,108 +68,95 @@ func NewActiveInferenceAgent(initialState string) (*ActiveInferenceAgent, error)
 	return &ActiveInferenceAgent{currentState: initialState}, nil
 }
 
-// UpdateState transitions the agent to a new state based on the Bayesian graph, using a cumulative probability approach.
+// UpdateState transitions the agent to a new state based on the Bayesian graph.
 func (a *ActiveInferenceAgent) UpdateState() error {
-	internalProbabilities, ok := agentGraphs[a.currentState].InternalStates
+	graph, ok := agentGraphs[a.currentState]
 	if !ok {
-		return errors.New("current state not found in Bayesian graph")
+		return fmt.Errorf("state %s not found in Bayesian graph", a.currentState)
 	}
-	r := rand.Float64()
-	for state, prob := range toCumulative(internalProbabilities) {
-		if r <= prob {
-			a.currentState = state
-			return nil
-		}
+	next, err := weightedChoice(graph.InternalStates)
+	if err != nil {
+		return fmt.Errorf("leaving state %s: %w", a.currentState, err)
 	}
-	return errors.New("failed to update state due to invalid probability distribution")
+	a.currentState = next
+	return nil
 }
 
-// PerceiveEvent generates a perception based on the Bayesian graph, defaulting to PerceptionClear if no match is found.
+// PerceiveEvent generates a perception based on the Bayesian graph.
 func (a *ActiveInferenceAgent) PerceiveEvent() (string, error) {
-	externalProbabilities, ok := agentGraphs[a.currentState].ExternalStates
+	graph, ok := agentGraphs[a.currentState]
 	if !ok {
-		return "", errors.New("current state not found in Bayesian graph")
+		return "", fmt.Errorf("state %s not found in Bayesian graph", a.currentState)
 	}
-	r := rand.Float64()
-	for perception, prob := range toCumulative(externalProbabilities) {
-		if r <= prob {
-			return perception, nil
-		}
-	}
-	return PerceptionClear, nil
+	return weightedChoice(graph.ExternalStates)
 }
 
-// DecideAction determines the next action based on the Bayesian graph, defaulting to ActionWait if no match is found.
+// DecideAction determines the next action based on the Bayesian graph.
 func (a *ActiveInferenceAgent) DecideAction() (string, error) {
-	actionProbabilities, ok := agentGraphs[a.currentState].ActionStates
+	graph, ok := agentGraphs[a.currentState]
 	if !ok {
-		return "", errors.New("current state not found in Bayesian graph")
+		return "", fmt.Errorf("state %s not found in Bayesian graph", a.currentState)
 	}
-	r := rand.Float64()
-	for action, prob := range toCumulative(actionProbabilities) {
-		if r <= prob {
-			return action, nil
+	return weightedChoice(graph.ActionStates)
+}
+
+// weightedChoice draws a key with probability proportional to its weight.
+func weightedChoice(weights map[string]float64) (string, error) {
+	var total float64
+	for _, weight := range weights {
+		total += weight
+	}
+	if total <= 0 {
+		return "", fmt.Errorf("no positive weight in %v", weights)
+	}
+	choice := ""
+	remaining := rand.Float64() * total
+	for key, weight := range weights {
+		if weight <= 0 {
+			continue
+		}
+		choice = key
+		remaining -= weight
+		if remaining < 0 {
+			break
 		}
 	}
-	return ActionWait, nil
+	return choice, nil
 }
 
-// toCumulative transforms a map of probabilities into a cumulative map to facilitate weighted random selection.
-func toCumulative(probabilities map[string]float64) map[string]float64 {
-	cumulative := make(map[string]float64)
-	var sum float64
-	for _, prob := range probabilities {
-		sum += prob
-	}
-	currentSum := 0.0
-	for key, prob := range probabilities {
-		currentSum += prob / sum
-		cumulative[key] = currentSum
-	}
-	return cumulative
-}
-
-// simulateAgentBehavior simulates the behavior of an active inference agent, perceiving events, deciding actions, and updating its state in a loop.
-func simulateAgentBehavior(behaviorChannel chan<- string, wg *sync.WaitGroup) {
-	defer wg.Done()
+// simulateAgentBehavior simulates an agent perceiving events, deciding actions, and updating its state in a loop.
+func simulateAgentBehavior(behaviorChannel chan<- string) error {
+	defer close(behaviorChannel)
 	agent, err := NewActiveInferenceAgent(StateIdle)
 	if err != nil {
-		fmt.Println("Error initializing active inference agent:", err)
-		return
+		return err
 	}
 	for i := 0; i < 10; i++ {
 		perception, err := agent.PerceiveEvent()
 		if err != nil {
-			fmt.Println("Error perceiving event:", err)
-			return
+			return err
 		}
 		action, err := agent.DecideAction()
 		if err != nil {
-			fmt.Println("Error deciding action:", err)
-			return
+			return err
 		}
 		behaviorChannel <- fmt.Sprintf("Perception: %s, Action: %s", perception, action)
-		err = agent.UpdateState()
-		if err != nil {
-			fmt.Println("Error updating agent state:", err)
-			return
+		if err := agent.UpdateState(); err != nil {
+			return err
 		}
 	}
+	return nil
 }
 
 func main() {
-	rand.Seed(time.Now().UnixNano())
 	behaviorChannel := make(chan string, 10)
-	var wg sync.WaitGroup
+	simulationError := make(chan error, 1)
+	go func() { simulationError <- simulateAgentBehavior(behaviorChannel) }()
 
-	wg.Add(1)
-	go simulateAgentBehavior(behaviorChannel, &wg)
-
-	go func() {
-		for behavior := range behaviorChannel {
-			fmt.Printf("Agent behavior: %s\n", behavior)
-		}
-	}()
-	wg.Wait()
-	close(behaviorChannel)
+	for behavior := range behaviorChannel {
+		fmt.Printf("Agent behavior: %s\n", behavior)
+	}
+	if err := <-simulationError; err != nil {
+		log.Fatalf("Simulation failed: %v", err)
+	}
 }

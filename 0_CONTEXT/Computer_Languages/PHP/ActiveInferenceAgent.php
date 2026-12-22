@@ -336,7 +336,7 @@ class ActiveInferenceDemo {
 
         for ($step = 1; $step <= $nSteps; $step++) {
             // Generate random observation
-            $observation = random_int(1, $nObservations);
+            $observation = random_int(0, $nObservations - 1);
 
             echo "Step {$step}:\n";
             echo "  Observation: {$observation}\n";
@@ -393,7 +393,7 @@ class ActiveInferenceDemo {
             echo "Multi-agent Step {$step}:\n";
 
             for ($i = 0; $i < $nAgents; $i++) {
-                $observation = random_int(1, 3);
+                $observation = random_int(0, 2);
                 $action = $agents[$i]->step($observation);
 
                 $beliefs = $agents[$i]->getBeliefs();
@@ -411,6 +411,10 @@ class ActiveInferenceDemo {
 
 // Run the demo if this file is executed directly
 if (basename(__FILE__) === basename($_SERVER['PHP_SELF'] ?? __FILE__)) {
+    // A warning means a calculation used a missing value, so stop with an error.
+    set_error_handler(function (int $severity, string $message, string $file, int $line): bool {
+        throw new ErrorException($message, 0, $severity, $file, $line);
+    });
     ActiveInferenceDemo::run();
     ActiveInferenceDemo::runMultiAgentDemo();
 }
