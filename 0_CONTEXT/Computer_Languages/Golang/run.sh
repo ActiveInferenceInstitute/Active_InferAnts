@@ -16,13 +16,11 @@ fi
 
 echo "✅ Go found: $(go version)"
 
-# Build the implementation
-echo "🔨 Building Go implementation..."
-go build *.go
-
-# Run the simulation
-echo "🚀 Running Go active inference simulation..."
-./Golang
+# Each file is a separate program
+for program in GoLang_Agent.go GoLang_Thing.go; do
+    echo "🚀 Building and running $program..."
+    go run "$program"
+done
 
 echo ""
 echo "✅ Go simulation completed successfully!"

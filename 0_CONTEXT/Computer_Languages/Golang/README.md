@@ -45,17 +45,15 @@ type ActiveInferenceAgent struct {
 ## Building and Running
 
 ```bash
-# Build the implementation
-go build -o active_inference *.go
-
-# Run the simulation
-./active_inference
+# Each file is a separate program
+go run GoLang_Agent.go
+go run GoLang_Thing.go
 
 # With race detection
-go run -race *.go
+go run -race GoLang_Agent.go
 
 # Build optimized version
-go build -ldflags="-s -w" -o active_inference_release *.go
+go build -ldflags="-s -w" -o active_inference_release GoLang_Agent.go
 ```
 
 ## Configuration

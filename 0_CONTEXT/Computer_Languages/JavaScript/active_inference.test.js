@@ -10,9 +10,12 @@
  */
 
 import assert from 'node:assert/strict';
-import { test } from '@jest/globals';
+import { jest, test } from '@jest/globals';
 
 import { ActiveInferenceAgent } from './active_inference.js';
+import {
+    analyzeAgentBehavior, demonstrateBeliefUpdating, runAntColonyDemo, runSingleAgentDemo
+} from './ant_colony_demo.js';
 
 test('Agent creation with defaults', () => {
     const agent = new ActiveInferenceAgent();
@@ -97,4 +100,51 @@ test('Multiple simulation steps', () => {
     }
     const history = agent.getHistory();
     assert(history.actions.length === 20, `Expected 20 actions, got ${history.actions.length}`);
+});
+
+test('Likelihood is a distribution over observations for each state', () => {
+    const agent = new ActiveInferenceAgent({ nStates: 4, nObservations: 3 });
+    const likelihood = agent.A.toArray();
+    for (let state = 0; state < 4; state++) {
+        const sum = likelihood.reduce((total, row) => total + row[state], 0);
+        assert(Math.abs(sum - 1.0) < 1e-12, `P(o|s=${state}) sums to ${sum}`);
+    }
+});
+
+test('Free energy of an exact posterior under a flat prior is known', () => {
+    // With q(s) = p(o|s) / Z and Z = sum_s p(o|s), F reduces to -ln Z.
+    const agent = new ActiveInferenceAgent({ nStates: 4, nObservations: 3 });
+    agent.currentBeliefs = agent.currentBeliefs.map(() => 0.25);
+    agent.updateBeliefs(2);
+    const evidence = agent.A.toArray()[2].reduce((a, b) => a + b, 0);
+    assert(Math.abs(agent.calculateVariationalFreeEnergy() + Math.log(evidence)) < 1e-12);
+});
+
+test('Free energy needs an observation', () => {
+    assert.throws(() => new ActiveInferenceAgent().calculateVariationalFreeEnergy(), /observation/);
+});
+
+test('State and observation counts can differ', () => {
+    for (const [nStates, nObservations] of [[4, 3], [3, 4], [2, 5]]) {
+        const agent = new ActiveInferenceAgent({ nStates, nObservations, nActions: nStates });
+        for (let obs = 0; obs < nObservations; obs++) {
+            agent.step(obs);
+        }
+        const history = agent.getHistory();
+        assert(history.freeEnergy.every(Number.isFinite));
+        assert(history.beliefs.every(([b]) => Math.abs(b.reduce((x, y) => x + y, 0) - 1) < 1e-8));
+    }
+});
+
+test('Every demo runs to the end', () => {
+    const log = jest.spyOn(console, 'log').mockImplementation(() => {});
+    try {
+        runSingleAgentDemo();
+        runAntColonyDemo();
+        analyzeAgentBehavior();
+        demonstrateBeliefUpdating();
+        assert(log.mock.calls.length > 0);
+    } finally {
+        log.mockRestore();
+    }
 });
