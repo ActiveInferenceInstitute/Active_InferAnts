@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log"
-	"sync"
+	"math/rand"
 	"time"
 )
 
@@ -93,7 +93,8 @@ var probabilities = map[State]StateTransition{
 	},
 }
 
-// AgentConfig holds configuration parameters for the agent
+// AgentConfig holds configuration parameters for the agent.
+// The model does not use TransitionNoise or RestProbability yet.
 type AgentConfig struct {
 	InitialState    State
 	SimulationSteps int
@@ -116,7 +117,6 @@ type Metrics struct {
 	StateTransitions  map[State]int
 	ObservationCounts map[Observation]int
 	TimeInStates      map[State]time.Duration
-	mu                sync.Mutex
 }
 
 // ActiveInferenceAgent represents an agent with a current state and metrics
@@ -149,10 +149,55 @@ func NewActiveInferenceAgent(config AgentConfig, logger *log.Logger) (*ActiveInf
 	}, nil
 }
 
+// weightedChoice draws a key with probability proportional to its weight.
+func weightedChoice[T comparable](weights map[T]float64) (T, error) {
+	var total float64
+	for _, weight := range weights {
+		total += weight
+	}
+	var choice T
+	if total <= 0 {
+		return choice, fmt.Errorf("no positive weight in %v", weights)
+	}
+	remaining := rand.Float64() * total
+	for key, weight := range weights {
+		if weight <= 0 {
+			continue
+		}
+		choice = key
+		remaining -= weight
+		if remaining < 0 {
+			break
+		}
+	}
+	return choice, nil
+}
+
+// simulateStep draws an observation from the current state, then the next state.
+func (a *ActiveInferenceAgent) simulateStep() error {
+	started := time.Now()
+	current := probabilities[a.currentState]
+	observation, err := weightedChoice(current.Observations)
+	if err != nil {
+		return fmt.Errorf("observing in state %s: %w", a.currentState, err)
+	}
+	next, err := weightedChoice(current.Transitions)
+	if err != nil {
+		return fmt.Errorf("leaving state %s: %w", a.currentState, err)
+	}
+	a.logger.Printf("State: %s, Observation: %s, Next state: %s", a.currentState, observation, next)
+
+	a.metrics.ObservationCounts[observation]++
+	a.metrics.StateTransitions[next]++
+	a.metrics.TimeInStates[a.currentState] += time.Since(started)
+	a.currentState = next
+	return nil
+}
+
 // SimulationResult contains the final metrics from a simulation run
 type SimulationResult struct {
 	FinalState     State
-	Metrics        Metrics
+	Metrics        *Metrics
 	TotalDuration  time.Duration
 	CompletedSteps int
 	Errors         []error
@@ -182,7 +227,7 @@ func simulateAntBehavior(ctx context.Context, config AgentConfig, resultChan cha
 			resultChan <- result
 			return
 		default:
-			if err := agent.simulateStep(&result); err != nil {
+			if err := agent.simulateStep(); err != nil {
 				logger.Printf("Error in simulation step %d: %v", i, err)
 				result.Errors = append(result.Errors, err)
 				resultChan <- result
@@ -194,9 +239,7 @@ func simulateAntBehavior(ctx context.Context, config AgentConfig, resultChan cha
 
 	result.FinalState = agent.currentState
 	result.TotalDuration = time.Since(agent.startTime)
-	agent.metrics.mu.Lock()
-	result.Metrics = *agent.metrics
-	agent.metrics.mu.Unlock()
+	result.Metrics = agent.metrics
 
 	resultChan <- result
 }
@@ -214,7 +257,7 @@ func main() {
 
 	result := <-resultChan
 	if len(result.Errors) > 0 {
-		log.Printf("Simulation completed with errors: %v", result.Errors)
+		log.Fatalf("Simulation failed after %d steps: %v", result.CompletedSteps, result.Errors)
 	}
 
 	// Print simulation results
@@ -226,7 +269,7 @@ func main() {
 	// Print metrics
 	fmt.Println("\nMetrics:")
 	for state, count := range result.Metrics.StateTransitions {
-		fmt.Printf("State %s transitions: %d\n", state, count)
+		fmt.Printf("Transitions into state %s: %d\n", state, count)
 	}
 	for obs, count := range result.Metrics.ObservationCounts {
 		fmt.Printf("Observation %s count: %d\n", obs, count)
