@@ -300,8 +300,11 @@ Install any missing toolchains needed by the languages you plan to run.
 # Build the Docker image
 docker build -t active-inferants .
 
-# Run the container
-docker run -p 8000:8000 active-inferants
+# Run the container (the API requires a key on its public bind)
+docker run -p 8000:8000 -e KNOWLEDGE_API_KEY=change-me active-inferants
+
+# Local development only: explicitly allow the unauthenticated open mode
+# docker run -p 8000:8000 -e KNOWLEDGE_ALLOW_INSECURE=1 active-inferants
 ```
 
 ### Development Installation

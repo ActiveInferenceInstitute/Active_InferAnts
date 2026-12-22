@@ -45,9 +45,14 @@ class Config:
     NEO4J_URL = _env("KNOWLEDGE_NEO4J_URL", "bolt://localhost:7687")
     NEO4J_USER = _env("KNOWLEDGE_NEO4J_USER", "neo4j")
     NEO4J_PASSWORD = _env("KNOWLEDGE_NEO4J_PASSWORD", "")
-    # No default API key: authentication is enabled only when X-API-KEY is set in
-    # the environment. When unset the service still starts (local/dev use).
+    # No default API key. Without one the CRUD routes fail closed unless the
+    # explicit local-development flag is set.
     API_KEY = _env("KNOWLEDGE_API_KEY", "")
+    ALLOW_INSECURE = _env("KNOWLEDGE_ALLOW_INSECURE", "false").lower() in {
+        "1",
+        "true",
+        "yes",
+    }
     LOG_LEVEL = _env("KNOWLEDGE_LOG_LEVEL", "INFO")
     # Comma-separated list of allowed CORS origins; never '*'.
     ALLOW_ORIGINS = _env("KNOWLEDGE_ALLOW_ORIGINS", "http://localhost:8000")
@@ -124,8 +129,12 @@ api_key_header = APIKeyHeader(name="X-API-Key", auto_error=False)
 
 def get_api_key(api_key_header: str | None = Depends(api_key_header)) -> str | None:
     if not config.API_KEY:
-        # No key configured -> open (local/dev) mode.
-        return None
+        if config.ALLOW_INSECURE:
+            return None
+        raise HTTPException(
+            status_code=503,
+            detail="API key authentication is not configured",
+        )
     if api_key_header and hmac.compare_digest(api_key_header, config.API_KEY):
         return api_key_header
     raise HTTPException(status_code=403, detail="Could not validate API key")
