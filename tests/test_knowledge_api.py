@@ -11,6 +11,8 @@ def client(tmp_path_factory):
         path = tmp_path_factory.mktemp("knowledge") / "test.db"
         environment.setenv("KNOWLEDGE_DB_URL", f"sqlite:///{path}")
         environment.delenv("KNOWLEDGE_API_KEY", raising=False)
+        # The suite exercises CRUD, so opt in to the documented open dev mode.
+        environment.setenv("KNOWLEDGE_ALLOW_INSECURE", "1")
         for name in (
             "KNOWLEDGE_MONGO_URL",
             "KNOWLEDGE_REDIS_URL",
@@ -62,6 +64,35 @@ def test_full_crud_lifecycle(client):
 
 def test_health(client):
     assert client.get("/api/health").json()["status"] == "ok"
+
+
+def test_missing_key_fails_closed(monkeypatch):
+    import Knowledge_API as api
+
+    monkeypatch.setattr(api.config, "API_KEY", "")
+    monkeypatch.setattr(api.config, "ALLOW_INSECURE", False)
+    with pytest.raises(api.HTTPException) as error:
+        api.get_api_key(None)
+    assert error.value.status_code == 503
+
+
+def test_explicit_dev_flag_keeps_open_mode(monkeypatch):
+    import Knowledge_API as api
+
+    monkeypatch.setattr(api.config, "API_KEY", "")
+    monkeypatch.setattr(api.config, "ALLOW_INSECURE", True)
+    assert api.get_api_key(None) is None
+
+
+def test_configured_key_requires_a_matching_header(monkeypatch):
+    import Knowledge_API as api
+
+    monkeypatch.setattr(api.config, "API_KEY", "secret")
+    monkeypatch.setattr(api.config, "ALLOW_INSECURE", False)
+    with pytest.raises(api.HTTPException) as error:
+        api.get_api_key(None)
+    assert error.value.status_code == 403
+    assert api.get_api_key("secret") == "secret"
 
 
 def test_mismatched_identity_cannot_change_primary_or_secondary(client, monkeypatch):
