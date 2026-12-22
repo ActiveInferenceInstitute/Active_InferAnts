@@ -27,7 +27,7 @@ fi
 
 # Run the simulation
 echo "🚀 Running Shell active inference simulation..."
-./Active_Shellference.sh
+bash Active_Shellference.sh
 
 echo ""
 echo "✅ Shell simulation completed successfully!"

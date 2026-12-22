@@ -50,7 +50,7 @@ $agent = new ActiveInferenceAgent(3, 3, 2, 1.0, 0.1);
 
 // Run simulation
 for ($step = 1; $step <= 10; $step++) {
-    $observation = random_int(1, 3);
+    $observation = random_int(0, 2);
     $action = $agent->step($observation);
 
     echo "Step $step: Obs=$observation, Action=$action\n";
@@ -77,7 +77,7 @@ for ($i = 0; $i < $nAgents; $i++) {
 // Run multi-agent simulation
 for ($step = 1; $step <= 20; $step++) {
     foreach ($agents as $i => $agent) {
-        $observation = random_int(1, 3);
+        $observation = random_int(0, 2);
         $action = $agent->step($observation);
 
         $beliefs = $agent->getBeliefs();

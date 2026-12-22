@@ -43,28 +43,13 @@ sub new {
 ## Dependencies
 
 - Perl 5.20+
-- Standard Perl distribution
-- Optional CPAN modules:
-  - `Math::Matrix` for matrix operations
-  - `Statistics::Distributions` for probability calculations
-  - `JSON` for data serialization
-  - `Getopt::Long` for command-line processing
-
-## Installing Dependencies
-
-```bash
-# Install CPAN modules
-cpan Math::Matrix Statistics::Distributions JSON Getopt::Long
-```
+- Standard Perl distribution (no CPAN modules)
 
 ## Building and Running
 
 ```bash
 # Run the implementation
 perl Perl_Agent.pl
-
-# With command-line options
-perl Perl_Agent.pl --states 4 --observations 3 --steps 100
 
 # With debugging
 perl -d Perl_Agent.pl

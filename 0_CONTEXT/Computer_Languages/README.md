@@ -45,7 +45,7 @@ Active Inference is a framework for understanding perception, action, and learni
 | **Rust** | ✅ Complete | Systems programming implementation | Memory safety, performance | ndarray, thiserror |
 | **Scala** | ✅ Complete | Functional JVM language | Type system, functional programming | Scala ecosystem |
 | **Scheme** | ✅ Complete | SICP heritage functional implementation | R7RS, vectors, closures | Chibi-Scheme/Guile |
-| **Shell** | ✅ Complete | Command-line implementation | System integration, pipes | POSIX shell |
+| **Shell** | ⚠️ Not working | Command-line implementation; `config.sh` is inconsistent ([#88](https://github.com/ActiveInferenceInstitute/Active_InferAnts/issues/88)) | System integration, pipes | bash 4.3+, bc |
 | **Solidity** | ✅ Complete | Blockchain smart contract implementation | WAD fixed-point, events, EVM | solc 0.8+ |
 | **SQL** | ✅ Complete | Database-driven implementation | Declarative programming, queries | SQLite/PostgreSQL |
 | **Swift** | ✅ Complete | Modern systems programming | Type safety, performance, Apple ecosystem | Swift ecosystem |

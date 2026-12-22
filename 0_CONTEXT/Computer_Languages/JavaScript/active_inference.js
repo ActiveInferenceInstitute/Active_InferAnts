@@ -22,13 +22,14 @@ export class ActiveInferenceAgent {
         this.uncertaintyWeight = config.uncertaintyWeight || 0.1;
 
         // Initialize generative model matrices
-        this.A = this.initializeMatrix(this.nObservations, this.nStates); // Likelihood
+        this.A = this.initializeLikelihood(this.nObservations, this.nStates); // Likelihood P(o|s)
         this.B = this.initializeTransitionMatrix(); // Transition model
-        this.C = math.matrix([0, 0.5, 0]); // Preferences over observations
+        this.C = math.matrix(Array.from({ length: this.nObservations }, (_, obs) => (obs === 1 ? 0.5 : 0))); // Preferences over observations
         this.D = this.initializeVector(this.nStates); // Prior beliefs
 
         // Current beliefs
         this.currentBeliefs = math.clone(this.D);
+        this.lastObservation = null;
 
         // History for analysis
         this.history = {
@@ -40,18 +41,16 @@ export class ActiveInferenceAgent {
     }
 
     /**
-     * Initialize a random matrix with proper normalization
+     * Initialize a random likelihood matrix A[observation][state] = P(o|s).
+     * For each state the observation probabilities sum to 1.
      */
-    initializeMatrix(rows, cols) {
-        const data = [];
-        for (let i = 0; i < rows; i++) {
-            const row = [];
-            for (let j = 0; j < cols; j++) {
-                row.push(Math.random());
-            }
-            // Normalize row to sum to 1
-            const sum = row.reduce((a, b) => a + b, 0);
-            data.push(row.map(x => x / sum));
+    initializeLikelihood(nObservations, nStates) {
+        const data = Array.from({ length: nObservations }, () =>
+            Array.from({ length: nStates }, () => Math.random())
+        );
+        for (let state = 0; state < nStates; state++) {
+            const sum = data.reduce((total, row) => total + row[state], 0);
+            data.forEach(row => { row[state] /= sum; });
         }
         return math.matrix(data);
     }
@@ -107,6 +106,8 @@ export class ActiveInferenceAgent {
         const sum = math.sum(posterior);
         this.currentBeliefs = math.divide(posterior, sum);
 
+        this.lastObservation = observation;
+
         // Store in history
         this.history.beliefs.push(math.clone(this.currentBeliefs));
 
@@ -114,18 +115,26 @@ export class ActiveInferenceAgent {
     }
 
     /**
-     * Calculate variational free energy
+     * Calculate variational free energy for the observation the beliefs were
+     * last updated on.
+     *
+     * F = -E_q[ln p(o|s)] + E_q[ln q(s)], in nats. The prior over states is
+     * treated as flat, so its constant term is left out.
      */
     calculateVariationalFreeEnergy() {
-        // F = E_q[ln q(s) - ln p(o,s)] = -E_q[ln p(o|s)] + E_q[ln q(s)]
-        const expectedLikelihood = math.sum(math.dotMultiply(
-            this.currentBeliefs,
-            this.A.subset(math.index(math.range(0, this.nObservations), 0))
-        ));
+        if (this.lastObservation === null) {
+            throw new Error('Free energy needs an observation: call updateBeliefs first');
+        }
 
-        const entropy = this.calculateEntropy(this.currentBeliefs);
-
-        return -expectedLikelihood - entropy;
+        let freeEnergy = 0;
+        for (let state = 0; state < this.nStates; state++) {
+            const q = this.currentBeliefs.get([0, state]);
+            if (q > 0) {
+                const likelihood = this.A.get([this.lastObservation, state]);
+                freeEnergy += q * (Math.log(q) - Math.log(likelihood));
+            }
+        }
+        return freeEnergy;
     }
 
     /**
@@ -260,6 +269,7 @@ export class ActiveInferenceAgent {
      */
     reset() {
         this.currentBeliefs = math.clone(this.D);
+        this.lastObservation = null;
         this.history = {
             beliefs: [],
             actions: [],
