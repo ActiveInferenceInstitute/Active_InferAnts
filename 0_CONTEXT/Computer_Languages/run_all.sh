@@ -20,6 +20,9 @@ NC='\033[0m' # No Color
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 LANGUAGES_JSON="${SCRIPT_DIR}/languages.json"
 
+# Language directories in languages.json are relative to this script.
+cd "$SCRIPT_DIR" || exit 1
+
 # Load language list from canonical languages.json
 if [ ! -f "$LANGUAGES_JSON" ]; then
     echo -e "${RED}❌ Error: languages.json not found at ${LANGUAGES_JSON}${NC}"
@@ -181,6 +184,10 @@ if [ -n "$SPECIFIC_LANG" ]; then
             break
         fi
     done
+    if [ $((SUCCESS_COUNT + FAILURE_COUNT)) -eq 0 ]; then
+        echo -e "${RED}❌ Unknown language: $SPECIFIC_LANG${NC}"
+        FAILURE_COUNT=1
+    fi
 else
     # Run all languages
     if [ "$SEQUENTIAL" = true ]; then
@@ -238,3 +245,6 @@ fi
 echo ""
 echo -e "${CYAN}💡 Tip: Use '$0 --list' to see all available implementations${NC}"
 echo -e "${CYAN}💡 Tip: Use '$0 <language>' to run a specific implementation${NC}"
+
+# Report failures to the caller
+[ "$FAILURE_COUNT" -eq 0 ]
