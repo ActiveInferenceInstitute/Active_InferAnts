@@ -71,6 +71,7 @@ usage() {
         printf '  %-10s %s\n' "${entry%%|*}" "${entry#*|}"
     done
     printf '\nInterpreter: $PYTHON if set, else .venv/bin/python, else python3.\n'
+    printf 'The test-full and gnn arms require Node.js on PATH and write JUnit XML under .cache/test-reports/.\n'
 }
 
 section() {
@@ -99,7 +100,7 @@ test_full() {
     prepare_gnn
     gnn_reader
     section "test-full: pytest"
-    "$PY" -m pytest -q
+    "$PY" -m pytest -q --junitxml=.cache/test-reports/test-full.xml
 }
 
 docs() {
@@ -256,7 +257,7 @@ gnn() {
     section "gnn: validate_gnn_spec.py"
     "$PY" scripts/validate_gnn_spec.py
     section "gnn: pytest -m gnn"
-    "$PY" -m pytest -q -m gnn
+    "$PY" -m pytest -q -m gnn --junitxml=.cache/test-reports/gnn.xml
 }
 
 metrics() {

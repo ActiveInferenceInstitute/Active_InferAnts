@@ -5,20 +5,33 @@ checkout and a suitable interpreter are available; the structural and
 specification-vs-agent checks always run so CI still guards the specification.
 When ``GNN_ROOT`` selects a checkout explicitly (as CI does after provisioning
 the pinned revision), an unusable checkout is a failure, never a skip.
+
+The asymmetric Gaussian checkpoint compares the maintained Python package with
+an independent Node.js conditioning oracle, not a maintained port. The
+registered JavaScript, TypeScript, MATLAB and R agents update categorical
+beliefs, and Julia's Gaussian Mountain Car model has dynamics and controls.
+Every existing port in the language corpus is untested for this checkpoint and
+excluded from Gaussian equivalence claims.
 """
 
 from __future__ import annotations
 
 import copy
+import json
 import os
+import platform
 import re
+import shutil
+import subprocess
 import sys
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from active_infer_ants import ActiveInferenceAgent
 from gnn_conformance import (
     SPEC_PATH,
     ConformanceError,
@@ -121,8 +134,86 @@ def test_declared_dimensions_match_the_agent() -> None:
     assert dimensions["prior_mean"] == (dimension,)
 
 
-def test_agent_canonical_model_conforms() -> None:
+def test_agent_canonical_model_and_asymmetric_update_conform(
+    record_testsuite_property,
+) -> None:
     assert len(check_conformance(canonical_model())) == 4
+    record_testsuite_property(
+        "gaussian_python_runtime",
+        f"{platform.python_implementation()} {platform.python_version()}",
+    )
+    record_testsuite_property("gaussian_numpy_version", np.__version__)
+
+    # Same (axis 0, axis 1, axis 2) order for x and y; H = I. Start each run
+    # from the preferred-state Gaussian, not the agent's cached mu and pi.
+    # Condition once, without learning or a time transition.
+    prior_mean = np.array([2.0, -3.0, 1.0])
+    observation = np.array([-5.0, 5.0, 6.0])
+    # From the joint covariance of (x, y): Q = I/3, R = I/8, so the
+    # conditioning gain Q(Q+R)^-1 is (8/11)I. The mean is prior_mean plus
+    # that gain times (y - prior_mean); covariance is Q minus the gain times Q.
+    expected_mean = np.array([-34.0, 31.0, 51.0]) / 11.0
+    expected_variance = np.full(3, 1.0 / 11.0)
+
+    def infer_once(prior_precision: float, sensory_precision: float) -> np.ndarray:
+        agent = ActiveInferenceAgent(
+            prior_precision=prior_precision,
+            sensory_precision=sensory_precision,
+            n_dims=prior_mean.size,
+            seed=0,
+        )
+        agent.preferred[:] = prior_mean
+        action = agent.infer(observation)
+        assert agent.pi.shape == prior_mean.shape
+        np.testing.assert_allclose(
+            1.0 / agent.pi, expected_variance, rtol=0, atol=1e-12
+        )
+        np.testing.assert_allclose(action, agent.mu, rtol=0, atol=1e-12)
+        return agent.mu
+
+    precisions = ((3.0, 8.0), (8.0, 3.0))
+    node = shutil.which("node")
+    if node is None:
+        pytest.fail("Node.js on PATH is required for the Gaussian checkpoint")
+
+    result = subprocess.run(
+        [node, str(Path(__file__).with_name("gaussian_checkpoint_oracle.mjs"))],
+        input=json.dumps(
+            [
+                {
+                    "prior_mean": prior_mean.tolist(),
+                    "observation": observation.tolist(),
+                    "prior_precision": prior,
+                    "sensory_precision": sensory,
+                }
+                for prior, sensory in precisions
+            ]
+        ),
+        stdout=subprocess.PIPE,
+        text=True,
+        check=True,
+        timeout=10,
+    )
+    oracle = json.loads(result.stdout)
+    record_testsuite_property("gaussian_node_oracle_runtime", oracle["runtime"])
+
+    for index, ((prior, sensory), posterior) in enumerate(
+        zip(precisions, oracle["posteriors"], strict=True)
+    ):
+        python_mean = infer_once(prior, sensory)
+        np.testing.assert_allclose(
+            posterior["variance"], expected_variance, rtol=0, atol=1e-12
+        )
+        np.testing.assert_allclose(python_mean, posterior["mean"], rtol=0, atol=1e-12)
+        if index == 0:
+            np.testing.assert_allclose(python_mean, expected_mean, rtol=0, atol=1e-12)
+            np.testing.assert_allclose(
+                posterior["mean"], expected_mean, rtol=0, atol=1e-12
+            )
+        else:
+            # Reversed precisions preserve variance but must miss the mean.
+            assert not np.allclose(python_mean, expected_mean, rtol=0, atol=1e-12)
+            assert not np.allclose(posterior["mean"], expected_mean, rtol=0, atol=1e-12)
 
 
 def test_mutated_model_is_rejected() -> None:
