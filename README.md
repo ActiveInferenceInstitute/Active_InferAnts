@@ -699,7 +699,7 @@ bash 0_CONTEXT/Computer_Languages/status_dashboard.sh
 ### Development Workflow
 
 ```bash
-# Set up the development environment from uv.lock (uv 0.13.7)
+# Set up the development environment from uv.lock (uv 0.13.6)
 ./run.sh setup
 
 # Run the gate: lint, fast tests, docs, GNN conformance

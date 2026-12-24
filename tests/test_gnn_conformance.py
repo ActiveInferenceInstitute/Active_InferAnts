@@ -138,13 +138,21 @@ def test_declared_dimensions_match_the_agent() -> None:
 def test_full_arms_require_node_before_preparing_gnn(tmp_path: Path, arm: str) -> None:
     bash = shutil.which("bash")
     dirname = shutil.which("dirname")
-    assert bash is not None and dirname is not None
+    awk = shutil.which("awk")
+    assert bash is not None and dirname is not None and awk is not None
 
     # Run the real entrypoint in a fresh directory with neither Node nor a GNN
     # pin. A preflight that ran after parser preparation would fail on the pin.
+    # The uv version check comes first, so give it the version it asks for.
     runner = tmp_path / "run.sh"
     shutil.copyfile(Path(__file__).resolve().parents[1] / "run.sh", runner)
     (tmp_path / "dirname").symlink_to(dirname)
+    (tmp_path / "awk").symlink_to(awk)
+    version = re.search(r'^UV_GATE_VERSION="(.+)"$', runner.read_text(), re.MULTILINE)
+    assert version is not None
+    uv = tmp_path / "uv"
+    uv.write_text(f"#!{bash}\necho 'uv {version.group(1)}'\n")
+    uv.chmod(0o755)
     result = subprocess.run(
         [bash, str(runner), arm],
         env={"PATH": str(tmp_path), "PYTHON": sys.executable},
@@ -156,6 +164,26 @@ def test_full_arms_require_node_before_preparing_gnn(tmp_path: Path, arm: str) -
     assert result.returncode == 2, result.stderr
     assert "the Gaussian checkpoint requires Node.js 22, 24, or 26" in result.stderr
     assert "put node on PATH" in result.stderr
+
+
+def test_the_gate_says_when_uv_is_missing(tmp_path: Path) -> None:
+    bash = shutil.which("bash")
+    dirname = shutil.which("dirname")
+    assert bash is not None and dirname is not None
+
+    runner = tmp_path / "run.sh"
+    shutil.copyfile(Path(__file__).resolve().parents[1] / "run.sh", runner)
+    (tmp_path / "dirname").symlink_to(dirname)
+    result = subprocess.run(
+        [bash, str(runner), "lint"],
+        env={"PATH": str(tmp_path), "PYTHON": sys.executable},
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=10,
+    )
+    assert result.returncode == 127, result.stderr
+    assert "found none on PATH" in result.stderr
 
 
 def test_agent_canonical_model_and_asymmetric_update_conform(
