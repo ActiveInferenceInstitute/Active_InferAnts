@@ -64,6 +64,8 @@ Multi-language Active Inference implementations across 50 programming languages.
 ### Orchestration & Infrastructure
 
 - 📄 `languages.json` — Canonical language registry (single source of truth)
+- 📄 `FREE_ENERGY.md` — The free energies all ports use, and the reference check
+- 📄 `free_energy_reference.py` — Reference values for that check
 - 📄 `setup_dependencies.sh` — Consolidated dependency installer (--check/--list/--install)
 - 📄 `master_controller.py` — Central cross-language orchestration
 - 📄 `run_all.sh` — Shell-based multi-language runner
@@ -84,7 +86,8 @@ Multi-language Active Inference implementations across 50 programming languages.
 ## Agent Instructions
 
 - Maintain algorithmic parity across all language implementations.
-- Use Python as the reference implementation for correctness validation.
+- Use the free energies defined in `FREE_ENERGY.md`, and make each port print the five lines of `free_energy_reference.py`.
+- Give a port a ✅ in the README language table only after its output has been compared with the reference.
 - Ensure `master_controller.py` can orchestrate all language implementations.
 - Document language-specific build prerequisites in each language README.
 - Track test results and benchmark performance across languages.

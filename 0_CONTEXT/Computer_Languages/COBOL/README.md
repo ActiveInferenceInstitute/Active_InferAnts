@@ -1,21 +1,22 @@
-# Active Inference - COBOL Implementation
+# Active Inference in COBOL
 
-## Overview
+A discrete active inference agent: exact belief updating, and a choice between two actions.
 
-Active Inference implementation in COBOL, using the structured Data Division and Procedure Division for belief updating and free energy minimization.
+## Files
 
-## Features
+- [`active_inference.cob`](active_inference.cob): the agent and the demo
+- [`run.sh`](run.sh): builds and runs the port
 
-- Fixed-point belief updating
-- Free energy calculation with FUNCTION LOG
-- Structured paragraph organization
-- Legacy enterprise paradigm
+## Free energy
 
-## Requirements
+Perception minimizes variational free energy and planning minimizes expected free
+energy, as defined in [FREE_ENERGY.md](../FREE_ENERGY.md). The demo runs the agent on the shared
+reference model and prints the same five lines as
+[`free_energy_reference.py`](../free_energy_reference.py).
 
-- GnuCOBOL (cobc) 3.0+
+## Running
 
-## Usage
+Needs GnuCOBOL.
 
 ```bash
 ./run.sh

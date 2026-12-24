@@ -3,8 +3,8 @@
 # Active Inference Implementation in Ruby
 # =====================================
 #
-# This implementation demonstrates the Active Inference framework using Ruby's
-# elegant object-oriented design and array operations.
+# Perception minimizes variational free energy and planning minimizes expected
+# free energy, as defined in ../FREE_ENERGY.md.
 
 require 'matrix'
 
@@ -23,11 +23,28 @@ class ActiveInferenceAgent
     initialize_generative_model
 
     # Initialize beliefs to prior
-    @beliefs = @d_vector.clone
+    reset_beliefs
     @belief_history = [@beliefs.clone]
     @action_history = []
     @observation_history = []
     @free_energy_history = []
+  end
+
+  # Replace the generative model and return to its prior. The model is indexed
+  # a[observation][state] and b[action][state][next state]; c holds log preferences.
+  def set_generative_model(a:, b:, c:, d:)
+    @a_matrix = a
+    @b_matrix = b
+    @c_vector = c
+    @d_vector = d
+    reset_beliefs
+  end
+
+  def reset_beliefs
+    @beliefs = @d_vector.clone
+    @prior = @d_vector.clone        # prior used by the latest belief update
+    @next_prior = @d_vector.clone   # prior for the next belief update
+    @last_observation = nil
   end
 
   def initialize_generative_model
@@ -59,10 +76,8 @@ class ActiveInferenceAgent
       end
     end
 
-    # Initialize C vector (observation preferences) - P(o)
-    @c_vector = Array.new(@n_observations) do |o|
-      o == 0 ? 0.0 : 0.5  # Lower energy for preferred observation
-    end
+    # Initialize C vector - log preferences, up to a constant: higher is preferred
+    @c_vector = Array.new(@n_observations) { |o| o == 0 ? 0.5 : 0.0 }
 
     # Initialize D vector (prior beliefs) - P(s)
     @d_vector = Array.new(@n_states) { 1.0 / @n_states }  # Uniform prior
@@ -74,11 +89,17 @@ class ActiveInferenceAgent
     likelihood = @a_matrix[observation]
 
     # Compute posterior: P(s|o) ∝ P(o|s) * P(s)
-    posterior = likelihood.zip(@beliefs).map { |l, b| l * b }
+    posterior = likelihood.zip(@next_prior).map { |l, p| l * p }
 
     # Normalize
     total = posterior.sum
-    @beliefs = total > 0 ? posterior.map { |p| p / total } : posterior
+    raise ArgumentError, 'The model gives this observation no probability' unless total > 0
+
+    @prior = @next_prior
+    @beliefs = posterior.map { |p| p / total }
+    # Unless an action is taken, the next observation is about the same state.
+    @next_prior = @beliefs
+    @last_observation = observation
 
     # Store in history
     @belief_history << @beliefs.clone
@@ -91,8 +112,7 @@ class ActiveInferenceAgent
     best_action = 0
 
     @n_actions.times do |action|
-      predicted_beliefs = predict_beliefs(action)
-      efe = calculate_expected_free_energy(predicted_beliefs)
+      efe = calculate_expected_free_energy(action)
 
       if efe < min_efe
         min_efe = efe
@@ -117,39 +137,34 @@ class ActiveInferenceAgent
     predicted_beliefs
   end
 
-  # Calculate expected free energy for predicted beliefs
-  def calculate_expected_free_energy(predicted_beliefs)
-    efe = 0.0
+  # Planning: G(a) = KL[q(o|a) || p(o)] + E_q(s'|a)[H[P(o|s')]] (risk + ambiguity)
+  def calculate_expected_free_energy(action)
+    predicted_beliefs = predict_beliefs(action)
+    log_norm = Math.log(@c_vector.sum { |c| Math.exp(c) })
 
-    @n_states.times do |s|
-      if predicted_beliefs[s] > 0
-        # KL divergence between predicted beliefs and prior
-        efe += predicted_beliefs[s] * Math.log(predicted_beliefs[s] / @d_vector[s])
-      end
+    @a_matrix.zip(@c_vector).sum do |row, preference|
+      q_o = row.zip(predicted_beliefs).sum { |l, p| l * p }
+      risk = q_o > 0 ? q_o * (Math.log(q_o) - (preference - log_norm)) : 0.0
+      ambiguity = row.zip(predicted_beliefs).sum { |l, p| l > 0 ? -p * l * Math.log(l) : 0.0 }
+      risk + ambiguity
     end
-
-    efe * @precision
   end
 
-  # Calculate current variational free energy
-  def calculate_free_energy
-    fe = 0.0
+  # Perception: F = E_q[ln q(s) - ln p(s) - ln P(o|s)] for the latest observation
+  def calculate_variational_free_energy
+    raise 'Variational free energy needs an observation' if @last_observation.nil?
 
-    @n_states.times do |s|
-      if @beliefs[s] > 0
-        fe += @beliefs[s] * Math.log(@beliefs[s] / @d_vector[s])
-      end
+    @beliefs.zip(@prior, @a_matrix[@last_observation]).sum do |q, p, l|
+      q > 0 ? q * (Math.log(q) - Math.log(p) - Math.log(l)) : 0.0
     end
-
-    @free_energy_history << fe
-    fe
   end
 
   # Execute one perception-action cycle
   def step(observation)
     update_beliefs(observation)
     action = select_action
-    calculate_free_energy
+    @free_energy_history << calculate_variational_free_energy
+    @next_prior = predict_beliefs(action)  # the state after the action
     action
   end
 
@@ -161,9 +176,9 @@ class ActiveInferenceAgent
     # Update A matrix
     @a_matrix[observation][max_state] += @learning_rate
 
-    # Renormalize row
-    row_sum = @a_matrix[observation].sum
-    @a_matrix[observation].map! { |prob| prob / row_sum }
+    # Renormalize P(o|s) over the observations of that state
+    column_sum = @a_matrix.sum { |row| row[max_state] }
+    @a_matrix.each { |row| row[max_state] /= column_sum }
   end
 
   # Calculate belief entropy
@@ -234,6 +249,39 @@ class ActiveInferenceAgent
   # Get current beliefs
   def get_beliefs
     @beliefs.clone
+  end
+end
+
+# The model of ../FREE_ENERGY.md. Observations and actions are printed counting from 1.
+class ReferenceCheck
+  def self.run
+    agent = ActiveInferenceAgent.new(n_states: 4, n_observations: 3, n_actions: 2)
+    transitions = [0.9, 0.1].map do |stay|
+      Array.new(4) do |s|
+        row = Array.new(4, 0.0)
+        row[s] = stay
+        row[(s + 1) % 4] = 1 - stay
+        row
+      end
+    end
+    agent.set_generative_model(
+      a: [[0.8, 0.1, 0.1, 0.3], [0.1, 0.8, 0.1, 0.4], [0.1, 0.1, 0.8, 0.3]],
+      b: transitions, c: [0.0, 0.5, 0.0], d: [0.25] * 4
+    )
+
+    puts 'Reference check (see FREE_ENERGY.md):'
+    [1, 2, 3, 1, 2].each.with_index(1) do |observation, cycle|
+      action = agent.step(observation - 1)
+      efe = Array.new(2) { |a| agent.calculate_expected_free_energy(a) }
+      puts "Cycle #{cycle}: Observation=#{observation}, " \
+           "VFE=#{format('%.4f', agent.calculate_variational_free_energy)}, " \
+           "EFE=#{format_list(efe)}, Action=#{action + 1}, Beliefs=#{format_list(agent.beliefs)}"
+    end
+    puts
+  end
+
+  def self.format_list(values)
+    "[#{values.map { |v| format('%.4f', v) }.join(', ')}]"
   end
 end
 
@@ -395,6 +443,7 @@ end
 
 # Run demos if this file is executed directly
 if __FILE__ == $0
+  ReferenceCheck.run
   ActiveInferenceDemo.run
   ActiveInferenceDemo.run_multi_agent_demo
   LearningDemo.run

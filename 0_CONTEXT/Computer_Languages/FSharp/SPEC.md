@@ -10,6 +10,7 @@ F# — functional-first .NET implementation
 
 - 📄 `AGENTS.md`
 - 📄 `ActiveInference.fs`
+- 📄 `ActiveInference.fsproj`
 - 📄 `README.md`
 - 📄 `SKILL.md`
 - 📄 `run.sh`

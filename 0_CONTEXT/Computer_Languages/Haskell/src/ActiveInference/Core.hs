@@ -1,239 +1,125 @@
-{-
-Active Inference Core Types and Functions
-=========================================
-
-This module defines the core types and fundamental functions for Active Inference
-in Haskell, leveraging the language's strong type system and mathematical elegance.
--}
-
+-- |
+-- Active inference on a discrete model. Perception minimizes variational free
+-- energy and planning minimizes expected free energy, as defined in
+-- FREE_ENERGY.md in the languages directory.
 module ActiveInference.Core
-    ( -- * Core Types
-      State
+    ( State
     , Observation
     , Action
-    , TimeStep
-    , Probability
-    , FreeEnergy
-    , EFE(..)
-    , VFE(..)
-
-      -- * Generative Model
+    , Beliefs
     , GenerativeModel(..)
-    , AgentConfig(..)
-    , BeliefState(..)
-
-      -- * Matrix Types
-    , Matrix
-    , Vector
-    , LikelihoodMatrix
-    , TransitionMatrices
-    , PreferenceVector
-    , PriorVector
-
-      -- * Core Functions
-    , validateConfig
-    , initializeGenerativeModel
-    , normalizeVector
-    , normalizeMatrix
-    , calculateEntropy
-    , calculateFreeEnergy
-    , predictBeliefs
+    , EFE(..)
+    , nActions
+    , normalize
+    , entropy
     , updateBeliefs
-
-      -- * Utility Functions
-    , matrixToList
-    , vectorToList
-    , listToVector
-    , listToMatrix
+    , predictBeliefs
+    , variationalFreeEnergy
+    , expectedFreeEnergy
+    , referenceModel
+    , antModel
     ) where
 
-import qualified Data.Vector as V
-import qualified Data.Matrix as M
-import qualified Data.List as L
-import qualified Statistics.Sample as Stats
-import Control.Monad (when, unless)
-import System.Random (StdGen, mkStdGen)
-
--- | Type synonyms for clarity and type safety
+-- States, observations and actions count from 0.
 type State = Int
 type Observation = Int
 type Action = Int
-type TimeStep = Int
-type Probability = Double
-type FreeEnergy = Double
 
--- | Expected Free Energy components
-data EFE = EFE
-    { expectedFE :: !FreeEnergy
-    , pragmaticValue :: !FreeEnergy
-    , epistemicValue :: !FreeEnergy
-    } deriving (Show, Eq, Ord)
+-- | One probability per state.
+type Beliefs = [Double]
 
--- | Variational Free Energy
-newtype VFE = VFE { getVFE :: FreeEnergy }
-    deriving (Show, Eq, Ord, Num, Fractional, Floating)
-
--- | Generative model matrices
 data GenerativeModel = GenerativeModel
-    { likelihood :: !LikelihoodMatrix    -- ^ A matrix: p(o|s)
-    , transitions :: !TransitionMatrices -- ^ B matrices: p(s'|s,a)
-    , preferences :: !PreferenceVector   -- ^ C vector: p(o)
-    , priors :: !PriorVector            -- ^ D vector: p(s)
+    { likelihood :: [[Double]]     -- ^ A: P(o|s), one row per observation
+    , transitions :: [[[Double]]]  -- ^ B: P(s'|s,a) by action, state, next state
+    , preferences :: [Double]      -- ^ C: log preferences over observations, up to a constant
+    , initialPrior :: Beliefs      -- ^ D: prior over the first state
     } deriving (Show, Eq)
 
--- | Agent configuration with validation
-data AgentConfig = AgentConfig
-    { nStates :: !Int
-    , nObservations :: !Int
-    , nActions :: !Int
-    , learningRate :: !Probability
-    , uncertaintyWeight :: !Probability
-    , precision :: !Probability
-    , enableLogging :: !Bool
-    , outputDirectory :: !FilePath
-    , randomSeed :: !Int
+-- | Expected free energy of an action: @expected = -(pragmatic + epistemic)@.
+data EFE = EFE
+    { expected :: !Double
+    , pragmatic :: !Double  -- ^ Expected log preference
+    , epistemic :: !Double  -- ^ Expected information gain about the state
     } deriving (Show, Eq)
 
--- | Current belief state
-data BeliefState = BeliefState
-    { currentBeliefs :: !Vector
-    , previousBeliefs :: !(Maybe Vector)
-    , beliefHistory :: ![Vector]
-    } deriving (Show, Eq)
+nActions :: GenerativeModel -> Int
+nActions = length . transitions
 
--- | Matrix and vector types using efficient Data.Vector and Data.Matrix
-type Matrix = M.Matrix Probability
-type Vector = V.Vector Probability
-type LikelihoodMatrix = Matrix
-type TransitionMatrices = V.Vector Matrix  -- One matrix per action
-type PreferenceVector = Vector
-type PriorVector = Vector
+dot :: [Double] -> [Double] -> Double
+dot xs ys = sum (zipWith (*) xs ys)
 
--- | Configuration validation
-validateConfig :: AgentConfig -> Either String AgentConfig
-validateConfig config = do
-    unless (nStates config > 0) $
-        Left "Number of states must be positive"
-    unless (nObservations config > 0) $
-        Left "Number of observations must be positive"
-    unless (nActions config > 0) $
-        Left "Number of actions must be positive"
-    unless (learningRate config > 0 && learningRate config <= 1) $
-        Left "Learning rate must be in (0, 1]"
-    unless (uncertaintyWeight config >= 0) $
-        Left "Uncertainty weight must be non-negative"
-    unless (precision config > 0) $
-        Left "Precision must be positive"
-    pure config
+normalize :: [Double] -> [Double]
+normalize xs = map (/ sum xs) xs
 
--- | Initialize generative model from configuration
-initializeGenerativeModel :: AgentConfig -> StdGen -> GenerativeModel
-initializeGenerativeModel config gen =
-    let (aMatrix, gen1) = initializeLikelihoodMatrix (nObservations config) (nStates config) gen
-        (bMatrices, gen2) = initializeTransitionMatrices (nStates config) (nActions config) gen1
-        (cVector, gen3) = initializePreferenceVector (nObservations config) gen2
-        dVector = initializePriorVector (nStates config)
-    in GenerativeModel aMatrix bMatrices cVector dVector
+-- | Shannon entropy, in nats.
+entropy :: [Double] -> Double
+entropy ps = negate (sum [p * log p | p <- ps, p > 0])
 
--- | Initialize likelihood matrix A (p(o|s))
-initializeLikelihoodMatrix :: Int -> Int -> StdGen -> (LikelihoodMatrix, StdGen)
-initializeLikelihoodMatrix nObs nStates gen =
-    let rows = replicate nObs (replicate nStates 0.1)  -- Base probabilities
-        -- Add diagonal structure with noise
-        matrix = M.fromLists $ zipWith addDiagonal rows [0..nObs-1]
-        normalized = normalizeMatrix matrix
-    in (normalized, gen)  -- Simplified, no actual random for now
+-- | The exact posterior, q(s) = P(s|o), proportional to P(o|s) p(s).
+updateBeliefs :: GenerativeModel -> Beliefs -> Observation -> Beliefs
+updateBeliefs model prior o
+    | sum joint > 0 = normalize joint
+    | otherwise = error "The model gives this observation no probability"
   where
-    addDiagonal :: [Probability] -> Int -> [Probability]
-    addDiagonal row idx = [if i == idx then 0.7 else 0.1 | i <- [0..nStates-1]]
+    joint = zipWith (*) (likelihood model !! o) prior
 
--- | Initialize transition matrices B (p(s'|s,a))
-initializeTransitionMatrices :: Int -> Int -> StdGen -> (TransitionMatrices, StdGen)
-initializeTransitionMatrices nStates nActions gen =
-    let matrices = V.generate nActions (initializeSingleTransitionMatrix nStates)
-    in (matrices, gen)
+-- | Predicted beliefs after an action, q(s'|a).
+predictBeliefs :: GenerativeModel -> Beliefs -> Action -> Beliefs
+predictBeliefs model beliefs a =
+    foldr1 (zipWith (+)) [map (q *) row | (q, row) <- zip beliefs (transitions model !! a)]
 
-initializeSingleTransitionMatrix :: Int -> Int -> Matrix
-initializeSingleTransitionMatrix nStates actionIdx =
-    let baseProb = 1.0 / fromIntegral nStates
-        matrix = M.matrix nStates nStates $ \(i,j) ->
-            if actionIdx == 0 && i == j then 0.6      -- Stay action
-            else if actionIdx == 1 && j == i+1 then 0.6  -- Right action
-            else if actionIdx == 2 && i > 1 && j == i-1 then 0.6  -- Left action
-            else baseProb
-        normalized = normalizeMatrix matrix
-    in normalized
+-- | Perception: F = E_q[ln q(s) - ln p(s) - ln P(o|s)] for the observation seen.
+variationalFreeEnergy :: GenerativeModel -> Beliefs -> Beliefs -> Observation -> Double
+variationalFreeEnergy model prior beliefs o =
+    sum [ q * (log q - log p - log l)
+        | (q, p, l) <- zip3 beliefs prior (likelihood model !! o), q > 0 ]
 
--- | Initialize preference vector C (p(o))
-initializePreferenceVector :: Int -> StdGen -> (PreferenceVector, StdGen)
-initializePreferenceVector nObs gen =
-    let preferences = V.generate nObs (\i -> if i < nObs `div` 2 then 1.0 else 0.1)
-    in (preferences, gen)
-
--- | Initialize prior vector D (p(s))
-initializePriorVector :: Int -> PriorVector
-initializePriorVector nStates =
-    let uniformProb = 1.0 / fromIntegral nStates
-    in V.replicate nStates uniformProb
-
--- | Normalize vector to sum to 1
-normalizeVector :: Vector -> Vector
-normalizeVector vec =
-    let total = V.sum vec
-    in if total > 0 then V.map (/total) vec else vec
-
--- | Normalize matrix rows to sum to 1
-normalizeMatrix :: Matrix -> Matrix
-normalizeMatrix matrix = M.fromRows $ map normalizeVector (M.toRows matrix)
-
--- | Calculate Shannon entropy of a probability distribution
-calculateEntropy :: Vector -> Double
-calculateEntropy probs = -(V.sum $ V.map (\p -> if p > 0 then p * logBase 2 p else 0) probs)
-
--- | Calculate variational free energy
-calculateFreeEnergy :: GenerativeModel -> Vector -> VFE
-calculateFreeEnergy model beliefs =
-    let expectedLikelihood = calculateExpectedLikelihood model beliefs
-        entropy = calculateEntropy beliefs
-    in VFE (-expectedLikelihood - entropy)
-
--- | Calculate expected likelihood
-calculateExpectedLikelihood :: GenerativeModel -> Vector -> Double
-calculateExpectedLikelihood model beliefs =
-    let nObs = M.nrows (likelihood model)
-        obsProbs = [expectedObsProb model beliefs obs | obs <- [0..nObs-1]]
-    in sum $ map (\p -> if p > 0 then p * log p else 0) obsProbs
+-- | Planning: G(a) = KL[q(o|a) || p(o)] + E_q(s'|a)[H[P(o|s')]].
+expectedFreeEnergy :: GenerativeModel -> Beliefs -> Action -> EFE
+expectedFreeEnergy model beliefs a = EFE (negate (value + gain)) value gain
   where
-    expectedObsProb :: GenerativeModel -> Vector -> Int -> Double
-    expectedObsProb model beliefs obs =
-        let obsRow = M.getRow obs (likelihood model)
-            weighted = V.zipWith (*) beliefs (V.fromList obsRow)
-        in V.sum weighted
+    predicted = predictBeliefs model beliefs a
+    observed = map (`dot` predicted) (likelihood model)
+    logNorm = log (sum (map exp (preferences model)))
+    value = dot observed (map (subtract logNorm) (preferences model))
+    columns = [map (!! s) (likelihood model) | s <- [0 .. length beliefs - 1]]
+    gain = entropy observed - dot predicted (map entropy columns)
 
--- | Predict beliefs after taking an action
-predictBeliefs :: GenerativeModel -> Vector -> Action -> Vector
-predictBeliefs model beliefs action =
-    let bMatrix = transitions model V.! action
-        predicted = M.getRow 0 (M.multStd (M.rowVector beliefs) bMatrix)
-    in V.fromList predicted
+-- | The model of FREE_ENERGY.md: action 0 mostly stays in the state and action 1
+-- mostly moves to the next one.
+referenceModel :: GenerativeModel
+referenceModel = GenerativeModel
+    { likelihood =
+        [ [0.8, 0.1, 0.1, 0.3]
+        , [0.1, 0.8, 0.1, 0.4]
+        , [0.1, 0.1, 0.8, 0.3]
+        ]
+    , transitions = map transition [0.9, 0.1]
+    , preferences = [0, 0.5, 0]
+    , initialPrior = replicate 4 0.25
+    }
+  where
+    transition stay = [[probability stay from to | to <- [0 .. 3]] | from <- [0 .. 3 :: Int]]
+    probability stay from to
+        | to == from = stay
+        | to == (from + 1) `mod` 4 = 1 - stay
+        | otherwise = 0
 
--- | Update beliefs given observation using Bayesian inference
-updateBeliefs :: GenerativeModel -> Vector -> Observation -> Vector
-updateBeliefs model beliefs observation =
-    let likelihoodRow = V.fromList $ M.getRow observation (likelihood model)
-        posterior = V.zipWith (*) beliefs likelihoodRow
-        normalized = normalizeVector posterior
-    in normalized
-
--- | Utility functions for conversion
-matrixToList :: Matrix -> [[Probability]]
-matrixToList = M.toLists
-
-vectorToList :: Vector -> [Probability]
-vectorToList = V.toList
-
-listToVector :: [Probability] -> Vector
-listToVector = V.fromList
-
-listToMatrix :: [[Probability]] -> Matrix
-listToMatrix = M.fromLists
+-- | An ant's model of the colony: it is near food, a trail or the nest. It prefers
+-- to see food; its four actions are steps to the north, east, south and west.
+antModel :: GenerativeModel
+antModel = GenerativeModel
+    { likelihood =
+        [ [0.8, 0.1, 0.1]
+        , [0.1, 0.8, 0.1]
+        , [0.1, 0.1, 0.8]
+        ]
+    , transitions =
+        [ [[0.7, 0.2, 0.1], [0.3, 0.6, 0.1], [0.1, 0.3, 0.6]]
+        , [[0.6, 0.3, 0.1], [0.4, 0.5, 0.1], [0.2, 0.3, 0.5]]
+        , [[0.5, 0.3, 0.2], [0.3, 0.5, 0.2], [0.3, 0.3, 0.4]]
+        , [[0.4, 0.4, 0.2], [0.2, 0.5, 0.3], [0.1, 0.4, 0.5]]
+        ]
+    , preferences = [1, 0.5, 0]
+    , initialPrior = replicate 3 (1 / 3)
+    }

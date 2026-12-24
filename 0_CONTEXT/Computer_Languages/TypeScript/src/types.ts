@@ -16,7 +16,6 @@ export interface AgentConfig {
     readonly nObservations: number;
     readonly nActions: number;
     readonly learningRate: number;
-    readonly uncertaintyWeight: number;
     readonly precision: number;
 }
 
@@ -24,7 +23,7 @@ export interface AgentConfig {
 export interface GenerativeModel {
     readonly A: Matrix;  // Likelihood: p(o|s)
     readonly B: Matrix[]; // Transition: p(s'|s,a)
-    readonly C: Vector;  // Preferences: p(o)
+    readonly C: Vector;  // Log preferences: ln p(o), up to a constant
     readonly D: Vector;  // Prior beliefs: p(s)
 }
 
@@ -40,9 +39,8 @@ export type Action = number;
 export type Observation = number;
 export type State = number;
 
-// Free energy components
-export interface FreeEnergy {
-    readonly variational: number;
+// Expected free energy of an action: expected = -(pragmatic + epistemic)
+export interface ExpectedFreeEnergy {
     readonly expected: number;
     readonly pragmatic: number;
     readonly epistemic: number;

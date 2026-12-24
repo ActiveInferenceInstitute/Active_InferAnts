@@ -1,84 +1,92 @@
 ! Active Inference Implementation in Fortran
+!
+! Perception minimizes variational free energy and planning minimizes expected
+! free energy, as defined in ../FREE_ENERGY.md.
 
 program active_inference
     implicit none
-    
+
     integer, parameter :: num_states = 4
     integer, parameter :: num_observations = 3
     integer, parameter :: num_actions = 2
-    
-    real(8), dimension(num_states) :: beliefs
-    real(8), dimension(num_observations, num_states) :: a_matrix
-    real(8), dimension(num_states, num_actions, num_states) :: b_matrix
-    real(8), dimension(num_observations) :: c_vector
-    real(8), dimension(num_states) :: d_vector
-    
-    integer :: cycle, observation, action
-    
-    ! Initialize
-    call initialize_model(beliefs, a_matrix, b_matrix, c_vector, d_vector)
-    
-    print *, "Fortran Active Inference Demo"
-    print *, "Initial beliefs:", beliefs
-    
-    ! Run simulation
-    do cycle = 1, 5
-        observation = mod(cycle-1, 3) + 1
-        call update_beliefs(beliefs, a_matrix, observation)
-        action = select_action(beliefs, b_matrix)
-        print *, "Cycle", cycle, ": Observation=", observation, ", Action=", action
-        print *, "Beliefs:", beliefs
+    integer, parameter :: num_cycles = 5
+    integer, parameter :: observations(num_cycles) = [1, 2, 3, 1, 2]
+
+    ! P(o|s); reshape fills one state (column) at a time
+    real(8), parameter :: a_matrix(num_observations, num_states) = reshape( &
+        [0.8d0, 0.1d0, 0.1d0, &
+         0.1d0, 0.8d0, 0.1d0, &
+         0.1d0, 0.1d0, 0.8d0, &
+         0.3d0, 0.4d0, 0.3d0], [num_observations, num_states])
+    ! Probability of staying, and of moving to the next state, for each action
+    real(8), parameter :: b_matrix(2, num_actions) = reshape( &
+        [0.9d0, 0.1d0, &
+         0.1d0, 0.9d0], [2, num_actions])
+    ! Log preferences over observations
+    real(8), parameter :: c_vector(num_observations) = [0.0d0, 0.5d0, 0.0d0]
+
+    real(8) :: beliefs(num_states), prior(num_states), efe(num_actions), vfe
+    integer :: cycle_index, observation, action
+
+    print '(a)', "Fortran Active Inference Demo"
+    prior = 1.0d0 / num_states
+
+    do cycle_index = 1, num_cycles
+        observation = observations(cycle_index)
+        beliefs = posterior(prior, observation)
+        vfe = variational_free_energy(beliefs, prior, observation)
+        do action = 1, num_actions
+            efe(action) = expected_free_energy(beliefs, action)
+        end do
+        action = minloc(efe, dim=1)
+        print '(a,i0,a,i0,a,f6.4,a,f6.4,a,f6.4,a,i0,a,3(f6.4,a),f6.4,a)', &
+            "Cycle ", cycle_index, ": Observation=", observation, ", VFE=", vfe, &
+            ", EFE=[", efe(1), ", ", efe(2), "], Action=", action, ", Beliefs=[", &
+            beliefs(1), ", ", beliefs(2), ", ", beliefs(3), ", ", beliefs(4), "]"
+        ! The predicted beliefs become the next prior.
+        prior = predict_beliefs(beliefs, action)
     end do
 
 contains
 
-    subroutine initialize_model(b, a, b_mat, c, d)
-        real(8), dimension(:), intent(out) :: b, c, d
-        real(8), dimension(:,:), intent(out) :: a
-        real(8), dimension(:,:,:), intent(out) :: b_mat
-        
-        ! Initialize beliefs (uniform)
-        b = 1.0d0 / real(num_states, 8)
-        
-        ! Initialize A matrix (observation likelihood)
-        a = reshape([0.8d0, 0.1d0, 0.1d0, &
-                    0.1d0, 0.8d0, 0.1d0, &
-                    0.1d0, 0.1d0, 0.8d0], [num_observations, num_states])
-        
-        ! Initialize B matrix (transition likelihood) - simplified
-        b_mat = 0.0d0
-        b_mat(:,1,:) = reshape([0.9d0, 0.1d0, 0.0d0, 0.0d0, &
-                               0.1d0, 0.9d0, 0.0d0, 0.0d0], [num_states, num_states])
-        
-        ! Initialize C and D vectors
-        c = [0.0d0, 0.5d0, 0.0d0]
-        d = [0.5d0, 0.5d0]
-    end subroutine
-
-    subroutine update_beliefs(b, a, observation)
-        real(8), dimension(:), intent(inout) :: b
-        real(8), dimension(:,:), intent(in) :: a
+    ! Exact posterior q(s) proportional to P(o|s) p(s)
+    pure function posterior(p, observation) result(q)
+        real(8), intent(in) :: p(num_states)
         integer, intent(in) :: observation
-        
-        real(8), dimension(num_states) :: posterior
-        real(8) :: total
-        
-        ! Bayesian update: P(s|o) ∝ P(o|s) * P(s)
-        posterior = a(observation, :) * b
-        total = sum(posterior)
-        
-        if (total > 0.0d0) then
-            b = posterior / total
-        end if
-    end subroutine
+        real(8) :: q(num_states)
 
-    function select_action(b, b_mat) result(action)
-        real(8), dimension(:), intent(in) :: b
-        real(8), dimension(:,:,:), intent(in) :: b_mat
-        integer :: action
-        
-        ! Simplified action selection
-        action = 1  ! Default action
+        q = a_matrix(observation, :) * p
+        q = q / sum(q)
+    end function
+
+    ! Perception: F = E_q[ln q(s) - ln p(s) - ln P(o|s)]
+    pure function variational_free_energy(q, p, observation) result(vfe)
+        real(8), intent(in) :: q(num_states), p(num_states)
+        integer, intent(in) :: observation
+        real(8) :: vfe
+
+        vfe = sum(q * (log(q) - log(p) - log(a_matrix(observation, :))))
+    end function
+
+    ! q(s'|a)
+    pure function predict_beliefs(q, action) result(predicted)
+        real(8), intent(in) :: q(num_states)
+        integer, intent(in) :: action
+        real(8) :: predicted(num_states)
+
+        predicted = b_matrix(1, action) * q + b_matrix(2, action) * cshift(q, -1)
+    end function
+
+    ! Planning: G(a) = KL[q(o|a) || p(o)] + E_q(s'|a)[H[P(o|s')]]
+    pure function expected_free_energy(q, action) result(g)
+        real(8), intent(in) :: q(num_states)
+        integer, intent(in) :: action
+        real(8) :: g, predicted(num_states), q_o(num_observations)
+
+        predicted = predict_beliefs(q, action)
+        q_o = matmul(a_matrix, predicted)
+        g = sum(q_o * (log(q_o) - (c_vector - log(sum(exp(c_vector)))))) &
+            - sum(matmul(a_matrix * log(a_matrix), predicted))
     end function
 
 end program active_inference

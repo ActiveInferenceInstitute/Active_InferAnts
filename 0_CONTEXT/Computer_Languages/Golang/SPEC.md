@@ -11,6 +11,7 @@ Go — concurrent, statically-typed implementation
 - 📄 `AGENTS.md`
 - 📄 `GoLang_Agent.go`
 - 📄 `GoLang_Description.md`
+- 📄 `GoLang_FreeEnergy.go`
 - 📄 `GoLang_Thing.go`
 - 📄 `README.md`
 - 📄 `SKILL.md`

@@ -1,80 +1,91 @@
 #lang racket
 
 ; Active Inference Implementation in Racket
+;
+; Perception minimizes variational free energy and planning minimizes expected
+; free energy, as defined in ../FREE_ENERGY.md.
 
-(struct active-inference-agent
-  (num-states num-observations num-actions
-   beliefs a-matrix b-matrix c-vector d-vector))
+; a-matrix is P(o|s) by observation; b-matrix gives, per action, the probability
+; of staying and of moving to the next state; c-vector holds log preferences.
+(struct active-inference-agent (beliefs prior a-matrix b-matrix c-vector))
 
 (define (create-agent)
   (active-inference-agent
-   4 3 2
-   (vector 0.25 0.25 0.25 0.25)  ; beliefs
-   (vector (vector 0.8 0.1 0.1)   ; a-matrix
-           (vector 0.1 0.8 0.1)
-           (vector 0.1 0.1 0.8))
-   (vector (vector 0.9 0.1)       ; b-matrix
-           (vector 0.1 0.9))
-   (vector 0.0 0.5 0.0)            ; c-vector
-   (vector 0.5 0.5)))              ; d-vector
+   '(0.25 0.25 0.25 0.25)   ; beliefs
+   '(0.25 0.25 0.25 0.25)   ; prior
+   '((0.8 0.1 0.1 0.3)      ; a-matrix
+     (0.1 0.8 0.1 0.4)
+     (0.1 0.1 0.8 0.3))
+   '((0.9 0.1)              ; b-matrix
+     (0.1 0.9))
+   '(0.0 0.5 0.0)))         ; c-vector
 
-(define (normalize-vector vec)
-  (let ([total (for/sum ([v vec]) v)])
-    (if (> total 0)
-        (vector-map (λ (v) (/ v total)) vec)
-        vec)))
+(define (sum values) (apply + values))
 
+(define (likelihood-of agent observation)
+  (list-ref (active-inference-agent-a-matrix agent) (sub1 observation)))
+
+; Exact posterior q(s) proportional to P(o|s) p(s)
 (define (update-beliefs agent observation)
-  (let* ([likelihood (vector-ref (active-inference-agent-a-matrix agent) 
-                                 (sub1 observation))]
-         [beliefs (active-inference-agent-beliefs agent)]
-         [posterior (vector-map * likelihood beliefs)])
-    (normalize-vector posterior)))
+  (define joint (map * (likelihood-of agent observation)
+                     (active-inference-agent-prior agent)))
+  (define total (sum joint))
+  (map (λ (p) (/ p total)) joint))
 
-(define (calculate-expected-free-energy agent action)
-  (for/sum ([belief (active-inference-agent-beliefs agent)])
-    (if (> belief 0)
-        (- (* belief (log belief)))
-        0)))
+; Perception: F = E_q[ln q(s) - ln p(s) - ln P(o|s)]
+(define (calculate-variational-free-energy agent observation)
+  (for/sum ([q (active-inference-agent-beliefs agent)]
+            [p (active-inference-agent-prior agent)]
+            [likelihood (likelihood-of agent observation)]
+            #:when (> q 0))
+    (* q (- (log q) (log p) (log likelihood)))))
 
-(define (select-action agent)
-  (define num-actions (active-inference-agent-num-actions agent))
-  (define min-pair
-    (for/fold ([min-pair (cons +inf.0 1)])
-              ([action (in-range 1 (add1 num-actions))])
-      (let ([efe (calculate-expected-free-energy agent action)])
-        (if (< efe (car min-pair))
-            (cons efe action)
-            min-pair))))
-  (cdr min-pair))
-
-(define (step agent observation)
-  (let ([new-beliefs (update-beliefs agent observation)])
-    (struct-copy active-inference-agent agent [beliefs new-beliefs])))
-
-(define (print-beliefs agent)
-  (display "Beliefs: ")
+; q(s'|a)
+(define (predict-beliefs agent action)
+  (match-define (list stay advance)
+    (list-ref (active-inference-agent-b-matrix agent) (sub1 action)))
   (define beliefs (active-inference-agent-beliefs agent))
-  (for ([i (vector-length beliefs)])
-    (printf "~.3f" (vector-ref beliefs i))
-    (when (< i (sub1 (vector-length beliefs)))
-      (display ", ")))
-  (newline))
+  (define previous (cons (last beliefs) (drop-right beliefs 1)))
+  (map (λ (q before) (+ (* stay q) (* advance before))) beliefs previous))
+
+; Planning: G(a) = KL[q(o|a) || p(o)] + E_q(s'|a)[H[P(o|s')]]
+(define (calculate-expected-free-energy agent action)
+  (define predicted (predict-beliefs agent action))
+  (define c-vector (active-inference-agent-c-vector agent))
+  (define log-norm (log (sum (map exp c-vector))))
+  (for/sum ([row (active-inference-agent-a-matrix agent)] [c c-vector])
+    (define q-o (sum (map * row predicted)))
+    (define risk (* q-o (- (log q-o) (- c log-norm))))
+    (define ambiguity (- (sum (map (λ (p q) (* q p (log p))) row predicted))))
+    (+ risk ambiguity)))
+
+; One perception-action cycle; the predicted beliefs become the next prior.
+; Returns the agent after the cycle with its VFE, the EFE per action, and the action.
+(define (step agent observation)
+  (define updated
+    (struct-copy active-inference-agent agent
+                 [beliefs (update-beliefs agent observation)]))
+  (define vfe (calculate-variational-free-energy updated observation))
+  (define efe
+    (for/list ([action (in-range 1 (add1 (length (active-inference-agent-b-matrix agent))))])
+      (calculate-expected-free-energy updated action)))
+  (define action (add1 (index-of efe (apply min efe))))
+  (values (struct-copy active-inference-agent updated
+                       [prior (predict-beliefs updated action)])
+          vfe efe action))
+
+(define (decimal v) (~r v #:precision '(= 4)))
+(define (format-list values) (format "[~a]" (string-join (map decimal values) ", ")))
 
 ; Demo
 (define (demo)
   (displayln "Racket Active Inference Demo")
-  (define agent (create-agent))
-  (display "Initial ")
-  (print-beliefs agent)
-  
-  (for ([cycle (in-range 1 6)])
-    (define observation (add1 (modulo (sub1 cycle) 3)))
-    (define new-agent (step agent observation))
-    (define action (select-action new-agent))
-    (printf "Cycle ~a: Observation=~a, Action=~a, "
-            cycle observation action)
-    (print-beliefs new-agent)
-    (set! agent new-agent)))
+  (for/fold ([agent (create-agent)] #:result (void))
+            ([observation '(1 2 3 1 2)] [cycle (in-naturals 1)])
+    (define-values (next vfe efe action) (step agent observation))
+    (printf "Cycle ~a: Observation=~a, VFE=~a, EFE=~a, Action=~a, Beliefs=~a\n"
+            cycle observation (decimal vfe) (format-list efe) action
+            (format-list (active-inference-agent-beliefs next)))
+    next))
 
 (demo)

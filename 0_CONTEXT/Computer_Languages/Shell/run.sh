@@ -8,7 +8,7 @@ echo "🐚 Shell Active Inference Demo"
 echo "=============================="
 
 # Check for required shell utilities
-for cmd in bc awk sed grep sort uniq; do
+for cmd in awk; do
     if ! command -v $cmd &> /dev/null; then
         echo "❌ Error: $cmd not found"
         echo "Please install POSIX utilities"
@@ -16,7 +16,7 @@ for cmd in bc awk sed grep sort uniq; do
     fi
 done
 
-echo "✅ All required shell utilities found"
+echo "✅ All required utilities found"
 
 # Use the checked-in config.sh (must exist alongside this script)
 if [ ! -f config.sh ]; then

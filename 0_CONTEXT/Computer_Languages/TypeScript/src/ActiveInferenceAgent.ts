@@ -5,7 +5,7 @@ import {
     BeliefState,
     Action,
     Observation,
-    FreeEnergy,
+    ExpectedFreeEnergy,
     AgentHistory,
     BeliefUpdateError,
     PolicySelectionError,
@@ -30,13 +30,17 @@ function describeError(error: unknown): string {
 export class ActiveInferenceAgent {
     private readonly config: AgentConfig;
     private readonly generativeModel: GenerativeModel;
-    private readonly maxEntropy: number;
-    private readonly maxUncertaintyWeight: number;
     private beliefState: BeliefState;
+    private nextPrior: Vector;
+    private lastObservation: Observation | null = null;
     private history: AgentHistory;
 
-    constructor(config: AgentConfig) {
-        const { nStates, nObservations, nActions, learningRate, uncertaintyWeight, precision } = config;
+    /**
+     * Create an agent. Without a generative model it builds a default one: a noisy
+     * diagonal likelihood, and actions that stay, move right or explore.
+     */
+    constructor(config: AgentConfig, generativeModel?: GenerativeModel) {
+        const { nStates, nObservations, nActions, learningRate, precision } = config;
 
         if (!Number.isSafeInteger(nStates) || nStates < 1) {
             throw new BeliefUpdateError('Number of states must be a positive safe integer');
@@ -50,22 +54,34 @@ export class ActiveInferenceAgent {
         if (!Number.isFinite(learningRate) || learningRate <= 0 || learningRate > 1) {
             throw new BeliefUpdateError('Learning rate must be finite and in (0, 1]');
         }
-        if (!Number.isFinite(uncertaintyWeight) || uncertaintyWeight < 0) {
-            throw new BeliefUpdateError('Uncertainty weight must be finite and non-negative');
-        }
-        this.maxEntropy = Math.log2(nStates);
-        this.maxUncertaintyWeight = this.maxEntropy === 0 ? Number.MAX_VALUE : Number.MAX_VALUE / this.maxEntropy;
-        if (uncertaintyWeight > this.maxUncertaintyWeight) {
-            throw new BeliefUpdateError(`Uncertainty weight must not exceed ${this.maxUncertaintyWeight} for ${nStates} states`);
-        }
         if (!Number.isFinite(precision) || precision <= 0) {
             throw new PolicySelectionError('Precision must be finite and positive');
         }
 
-        this.config = { nStates, nObservations, nActions, learningRate, uncertaintyWeight, precision };
-        this.generativeModel = this.initializeGenerativeModel();
+        this.config = { nStates, nObservations, nActions, learningRate, precision };
+        if (generativeModel) {
+            this.checkGenerativeModel(generativeModel);
+        }
+        this.generativeModel = generativeModel ?? this.initializeGenerativeModel();
         this.beliefState = this.initializeBeliefState();
+        this.nextPrior = math.clone(this.generativeModel.D);
         this.history = this.initializeHistory();
+    }
+
+    /**
+     * Check that a generative model has the configured dimensions
+     */
+    private checkGenerativeModel({ A, B, C, D }: GenerativeModel): void {
+        const { nStates, nObservations, nActions } = this.config;
+        const hasSize = (matrix: Matrix, rows: number, columns: number): boolean => {
+            const [height, width] = matrix.size();
+            return height === rows && width === columns;
+        };
+        if (!hasSize(A, nObservations, nStates) || B.length !== nActions ||
+            !B.every(transition => hasSize(transition, nStates, nStates)) ||
+            !hasSize(C, 1, nObservations) || !hasSize(D, 1, nStates)) {
+            throw new BeliefUpdateError('The generative model does not match the configured dimensions');
+        }
     }
 
     /**
@@ -80,7 +96,7 @@ export class ActiveInferenceAgent {
         // Initialize B matrices (Transition: p(s'|s,a))
         const B = this.initializeTransitionMatrices(nStates, nActions);
 
-        // Initialize C vector (Preferences: p(o))
+        // Initialize C vector (log preferences: ln p(o), up to a constant)
         const C = this.initializePreferenceVector(nObservations);
 
         // Initialize D vector (Prior beliefs: p(s))
@@ -222,7 +238,7 @@ export class ActiveInferenceAgent {
             const likelihood = this.getObservationLikelihood(observation);
 
             // Bayesian update: posterior = prior * likelihood
-            const posterior = math.dotMultiply(this.beliefState.current, likelihood);
+            const posterior = math.dotMultiply(this.nextPrior, likelihood);
 
             // Normalize
             const sum = math.sum(posterior);
@@ -230,8 +246,15 @@ export class ActiveInferenceAgent {
                 throw new BeliefUpdateError('Invalid likelihood - posterior sums to zero');
             }
 
-            this.beliefState.posterior = math.dotDivide(posterior, sum);
-            this.beliefState.current = math.clone(this.beliefState.posterior);
+            const normalized: Vector = math.dotDivide(posterior, sum);
+            this.beliefState = {
+                current: normalized,
+                prior: this.nextPrior,
+                posterior: math.clone(normalized)
+            };
+            // Unless an action is taken, the next observation is about the same state.
+            this.nextPrior = math.clone(normalized);
+            this.lastObservation = observation;
 
             // Record in history
             this.history.beliefs.push(math.clone(this.beliefState.current));
@@ -258,42 +281,39 @@ export class ActiveInferenceAgent {
     }
 
     /**
-     * Calculate variational free energy
+     * Calculate variational free energy, which perception minimizes, for the
+     * latest observation, in nats: F = E_q[ln q(s) - ln p(s) - ln P(o|s)]
      */
     public calculateVariationalFreeEnergy(): number {
-        // F = E_q[ln q(s) - ln p(o|s)] = -E_q[ln p(o|s)] + E_q[ln q(s)]
-        const expectedLikelihood = this.calculateExpectedLikelihood();
-        const entropy = this.calculateEntropy(this.beliefState.current);
+        if (this.lastObservation === null) {
+            throw new BeliefUpdateError('Variational free energy needs an observation');
+        }
 
-        return -expectedLikelihood - entropy;
+        let freeEnergy = 0;
+        for (let state = 0; state < this.config.nStates; state++) {
+            const q = Number(this.beliefState.current.get([0, state]));
+            if (q > 0) {
+                const prior = Number(this.beliefState.prior.get([0, state]));
+                const likelihood = Number(this.generativeModel.A.get([this.lastObservation, state]));
+                freeEnergy += q * (Math.log(q) - Math.log(prior) - Math.log(likelihood));
+            }
+        }
+        return freeEnergy;
     }
 
     /**
-     * Calculate expected free energy for a given action
+     * Calculate expected free energy, which planning minimizes, in nats:
+     * G(a) = KL[q(o|a) || p(o)] + E_q(s'|a)[H[P(o|s')]]
+     *      = -(pragmatic value + epistemic value)
      */
-    public calculateExpectedFreeEnergy(action: Action): FreeEnergy {
+    public calculateExpectedFreeEnergy(action: Action): ExpectedFreeEnergy {
         try {
-            // Predict next beliefs
             const predictedBeliefs = this.predictBeliefs(action);
-
-            // Calculate pragmatic value (surprise about preferred observations)
             const pragmaticValue = this.calculatePragmaticValue(predictedBeliefs);
-
-            // Shannon entropy cannot exceed log2(nStates), even if the sum rounds above it.
-            const epistemicValue = Math.min(this.calculateEntropy(predictedBeliefs), this.maxEntropy);
-            const { uncertaintyWeight } = this.config;
-            // At the rounded weight limit, direct multiplication can overflow.
-            const weightedEntropy = this.maxEntropy > 0 && uncertaintyWeight === this.maxUncertaintyWeight
-                ? (epistemicValue / this.maxEntropy) * Number.MAX_VALUE
-                : uncertaintyWeight * epistemicValue;
-            const expectedFE = pragmaticValue - weightedEntropy;
-            if (!Number.isFinite(expectedFE)) {
-                throw new PolicySelectionError('Expected free energy must be finite');
-            }
+            const epistemicValue = this.calculateEpistemicValue(predictedBeliefs);
 
             return {
-                variational: this.calculateVariationalFreeEnergy(),
-                expected: expectedFE,
+                expected: -(pragmaticValue + epistemicValue),
                 pragmatic: pragmaticValue,
                 epistemic: epistemicValue
             };
@@ -318,28 +338,46 @@ export class ActiveInferenceAgent {
     }
 
     /**
-     * Calculate pragmatic value
+     * Probability of each observation under predicted beliefs
      */
-    private calculatePragmaticValue(predictedBeliefs: Vector): number {
-        let pragmaticValue = 0;
-
-        for (let state = 0; state < this.config.nStates; state++) {
-            const stateProb = predictedBeliefs.get([0, state]);
-            if (stateProb > 0) {
-                // Expected surprise about preferred observations
-                for (let obs = 0; obs < this.config.nObservations; obs++) {
-                    const obsProb = this.generativeModel.A.get([obs, state]);
-                    const preference = this.generativeModel.C.get([0, obs]);
-                    pragmaticValue += stateProb * obsProb * preference;
-                }
-            }
-        }
-
-        return pragmaticValue;
+    private predictObservations(predictedBeliefs: Vector): Vector {
+        return math.multiply(predictedBeliefs, math.transpose(this.generativeModel.A));
     }
 
     /**
-     * Calculate Shannon entropy of belief distribution
+     * Calculate pragmatic value: the expected log preference E_q(o|a)[ln p(o)]
+     */
+    private calculatePragmaticValue(predictedBeliefs: Vector): number {
+        const predictedObservations = this.predictObservations(predictedBeliefs);
+        const preferences = Array.from({ length: this.config.nObservations }, (_, obs) =>
+            Number(this.generativeModel.C.get([0, obs]))
+        );
+        const logNorm = Math.log(preferences.reduce((sum, preference) => sum + Math.exp(preference), 0));
+
+        return preferences.reduce(
+            (value, preference, obs) =>
+                value + Number(predictedObservations.get([0, obs])) * (preference - logNorm),
+            0
+        );
+    }
+
+    /**
+     * Calculate epistemic value: the expected information gain about the state,
+     * H[q(o|a)] - E_q(s'|a)[H[P(o|s')]]
+     */
+    private calculateEpistemicValue(predictedBeliefs: Vector): number {
+        let ambiguity = 0;
+        for (let state = 0; state < this.config.nStates; state++) {
+            const likelihoods = Array.from({ length: this.config.nObservations }, (_, obs) =>
+                Number(this.generativeModel.A.get([obs, state]))
+            );
+            ambiguity += Number(predictedBeliefs.get([0, state])) * this.calculateEntropy(math.matrix([likelihoods]));
+        }
+        return this.calculateEntropy(this.predictObservations(predictedBeliefs)) - ambiguity;
+    }
+
+    /**
+     * Calculate Shannon entropy of a probability distribution, in nats
      */
     private calculateEntropy(beliefs: Vector): number {
         let entropy = 0;
@@ -351,7 +389,7 @@ export class ActiveInferenceAgent {
         for (let i = 0; i < width; i++) {
             const prob = math.number(beliefs.get([0, i]));
             if (prob > 0) {
-                entropy -= prob * Math.log2(prob);
+                entropy -= prob * Math.log(prob);
             }
         }
 
@@ -359,28 +397,11 @@ export class ActiveInferenceAgent {
     }
 
     /**
-     * Calculate expected likelihood
-     */
-    private calculateExpectedLikelihood(): number {
-        let expectedLikelihood = 0;
-
-        for (let obs = 0; obs < this.config.nObservations; obs++) {
-            const likelihood = this.getObservationLikelihood(obs);
-            const expectedObsProb = Number(math.sum(math.dotMultiply(this.beliefState.current, likelihood)));
-            if (expectedObsProb > 0) {
-                expectedLikelihood += expectedObsProb * Math.log(expectedObsProb);
-            }
-        }
-
-        return expectedLikelihood;
-    }
-
-    /**
      * Select the best action by minimizing expected free energy
      */
     public selectAction(): Action {
         try {
-            const efes: FreeEnergy[] = [];
+            const efes: ExpectedFreeEnergy[] = [];
 
             // Calculate EFE for each action
             for (let action = 0; action < this.config.nActions; action++) {
@@ -411,12 +432,13 @@ export class ActiveInferenceAgent {
         // Update beliefs based on observation
         this.updateBeliefs(observation);
 
-        // Calculate free energy
+        // Calculate variational free energy
         const fe = this.calculateVariationalFreeEnergy();
         this.history.freeEnergy.push(fe);
 
         // Select and return action
         const action = this.selectAction();
+        this.nextPrior = this.predictBeliefs(action); // the state after the action
         this.history.actions.push(action);
         this.history.observations.push(observation);
         this.history.timestamps.push(new Date());
@@ -472,6 +494,8 @@ export class ActiveInferenceAgent {
      */
     public reset(): void {
         this.beliefState = this.initializeBeliefState();
+        this.nextPrior = math.clone(this.generativeModel.D);
+        this.lastObservation = null;
         this.history = this.initializeHistory();
     }
 

@@ -9,7 +9,7 @@ with the arms executed through `./run.sh` exactly as CI executes them.
 Wall time is the arm's own wall clock, so it includes interpreter
 startup and the arm's subprocesses.
 
-Inventory refreshed 2026-12-22; the arm measurements and baseline retain their original provenance.
+Inventory refreshed 2026-12-23; the arm measurements and baseline retain their original provenance.
 
 ## Current arms
 
@@ -29,16 +29,16 @@ gnn-marked module to test-fast), so nothing is run twice by the gate.
 
 | Selection | Tests |
 |---|---:|
-| `pytest -m "not gnn"` (test-fast) | 198 |
+| `pytest -m "not gnn"` (test-fast) | 256 |
 | `pytest -m gnn` (gnn) | 11 |
-| `pytest` (test-full) | 209 |
+| `pytest` (test-full) | 267 |
 
 ## Repository inventory
 
 | Fact | Value |
 |---|---:|
-| Tracked Python files | 279 |
-| Tracked Markdown files | 2371 |
+| Tracked Python files | 281 |
+| Tracked Markdown files | 2372 |
 | Markdown files under `docs/` | 95 |
 
 ## Out of scope
@@ -138,14 +138,14 @@ distribution; no hosted-CI speedup is inferred.
   },
   "counts": {
     "docs_markdown": 95,
-    "tests_fast": 198,
-    "tests_full": 209,
+    "tests_fast": 256,
+    "tests_full": 267,
     "tests_gnn": 11,
-    "tracked_markdown": 2371,
-    "tracked_python": 279
+    "tracked_markdown": 2372,
+    "tracked_python": 281
   },
   "host": "Linux x86_64, Python 3.12.15",
-  "inventory_recorded": "2026-12-22",
+  "inventory_recorded": "2026-12-23",
   "out_of_scope": {
     "0_CONTEXT": "Found 8803 errors.",
     "1_PREPARE": "Found 321 errors.",

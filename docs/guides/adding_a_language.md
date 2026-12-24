@@ -21,11 +21,14 @@ Every language implementation must include:
 
 ### 1. Generative Model (A/B/C/D Matrices)
 
+Use the reference model of
+[`FREE_ENERGY.md`](../../0_CONTEXT/Computer_Languages/FREE_ENERGY.md):
+
 ```
-A matrix: 3×3 observation likelihood
-B matrix: 2×2 transition probabilities
-C vector: 3-element observation preferences
-D vector: 4-element state prior (uniform)
+A matrix: 3×4 likelihood P(o|s); each state's column sums to 1
+B matrix: 2 actions of 4×4 transitions P(s'|s,a)
+C vector: 3 log preferences over observations
+D vector: 4-element prior over the first state (uniform)
 ```
 
 ### 2. Core Functions
@@ -34,9 +37,10 @@ D vector: 4-element state prior (uniform)
 |----------|-------------|
 | Initialize agent | Set up A, B, C, D matrices and belief state |
 | Update beliefs | Bayesian posterior = likelihood × prior |
-| Calculate free energy | Expected free energy for policy evaluation |
+| Calculate variational free energy | Perception: the free energy of the beliefs, given the observation received |
+| Calculate expected free energy | Planning: the free energy expected after each action |
 | Select action | Choose action minimizing expected free energy |
-| Step | Execute one inference-action cycle |
+| Step | Execute one inference-action cycle; the predicted beliefs become the next prior |
 
 ### 3. Run Script (`run.sh`)
 
@@ -71,6 +75,15 @@ D vector: 4-element state prior (uniform)
 ```
 
 ## Testing
+
+Print the same five `Cycle` lines as `free_energy_reference.py`, add the port to
+`PORTS` in `tests/test_free_energy_reference.py`, and run:
+
+```bash
+uv run --no-sync pytest tests/test_free_energy_reference.py -k <LanguageName>
+```
+
+Then add the port to the language table with its status: ✅ only if that test passed.
 
 Use the benchmark suite:
 

@@ -1,104 +1,96 @@
 % Active Inference Implementation in Prolog
+%
+% Perception minimizes variational free energy and planning minimizes expected
+% free energy, as defined in ../FREE_ENERGY.md.
 
-% Generative model parameters
-a_matrix(1, 1, 0.8).  % a_matrix(observation, state, probability)
-a_matrix(1, 2, 0.1).
-a_matrix(1, 3, 0.1).
-a_matrix(2, 1, 0.1).
-a_matrix(2, 2, 0.8).
-a_matrix(2, 3, 0.1).
-a_matrix(3, 1, 0.1).
-a_matrix(3, 2, 0.1).
-a_matrix(3, 3, 0.8).
+% a_matrix(Observation, P(o|s) for each state)
+a_matrix(1, [0.8, 0.1, 0.1, 0.3]).
+a_matrix(2, [0.1, 0.8, 0.1, 0.4]).
+a_matrix(3, [0.1, 0.1, 0.8, 0.3]).
 
-b_matrix(1, 1, 1, 0.9).  % b_matrix(state, action, next_state, probability)
-b_matrix(1, 1, 2, 0.1).
-b_matrix(2, 1, 1, 0.1).
-b_matrix(2, 1, 2, 0.9).
+% b_matrix(Action, probability of staying, probability of moving to the next state)
+b_matrix(1, 0.9, 0.1).
+b_matrix(2, 0.1, 0.9).
 
-c_vector(1, 0.0).  % c_vector(observation, preference)
+% c_vector(Observation, log preference)
+c_vector(1, 0.0).
 c_vector(2, 0.5).
 c_vector(3, 0.0).
 
-d_vector(1, 0.5).  % d_vector(state, prior)
-d_vector(2, 0.5).
+% Prior over the first state
+d_vector([0.25, 0.25, 0.25, 0.25]).
 
-% Initial beliefs (uniform prior)
-initial_belief(1, 0.25).
-initial_belief(2, 0.25).
-initial_belief(3, 0.25).
-initial_belief(4, 0.25).
+times(X, Y, Z) :- Z is X * Y.
 
-% Update beliefs using Bayesian inference
-update_beliefs(Observation, OldBeliefs, NewBeliefs) :-
-    findall(P, (
-        between(1, 4, State),
-        member(belief(State, OldB), OldBeliefs),
-        a_matrix(Observation, State, Likelihood),
-        P is Likelihood * OldB
-    ), Posterior),
-    
-    sum_list(Posterior, Total),
-    (Total > 0 -> 
-        findall(belief(S, NB), (
-            nth1(S, Posterior, P),
-            NB is P / Total
-        ), NewBeliefs)
-    ; NewBeliefs = OldBeliefs).
+dot(Xs, Ys, Sum) :-
+    maplist(times, Xs, Ys, Products),
+    sum_list(Products, Sum).
 
-% Calculate expected free energy (simplified)
+% Exact posterior q(s) proportional to P(o|s) p(s)
+update_beliefs(Observation, Prior, Beliefs) :-
+    a_matrix(Observation, Likelihood),
+    maplist(times, Likelihood, Prior, Joint),
+    sum_list(Joint, Total),
+    maplist([J, Q]>>(Q is J / Total), Joint, Beliefs).
+
+% Perception: F = E_q[ln q(s) - ln p(s) - ln P(o|s)]
+variational_free_energy(Observation, Prior, Beliefs, VFE) :-
+    a_matrix(Observation, Likelihood),
+    maplist([Q, P, L, F]>>(Q > 0 -> F is Q * (log(Q) - log(P) - log(L)) ; F = 0),
+            Beliefs, Prior, Likelihood, Terms),
+    sum_list(Terms, VFE).
+
+% q(s'|a)
+predict_beliefs(Beliefs, Action, Predicted) :-
+    b_matrix(Action, Stay, Advance),
+    append(Front, [Last], Beliefs),
+    maplist([Q, Previous, S]>>(S is Stay * Q + Advance * Previous),
+            Beliefs, [Last|Front], Predicted).
+
+% Planning: G(a) = KL[q(o|a) || p(o)] + E_q(s'|a)[H[P(o|s')]]
 expected_free_energy(Beliefs, Action, EFE) :-
-    findall(Entropy, (
-        member(belief(_, B), Beliefs),
-        (B > 0 -> Entropy is -B * log(B); Entropy = 0)
-    ), Entropies),
-    sum_list(Entropies, EFE).
+    predict_beliefs(Beliefs, Action, Predicted),
+    aggregate_all(sum(exp(C)), c_vector(_, C), Norm),
+    findall(Term, (
+        a_matrix(Observation, Likelihood),
+        c_vector(Observation, Preference),
+        dot(Likelihood, Predicted, QO),
+        Risk is QO * (log(QO) - (Preference - log(Norm))),
+        maplist([L, H]>>(H is -L * log(L)), Likelihood, Surprise),
+        dot(Surprise, Predicted, Ambiguity),
+        Term is Risk + Ambiguity
+    ), Terms),
+    sum_list(Terms, EFE).
 
-% Select action with minimum expected free energy
-select_action(Beliefs, Action) :-
-    findall(EFE-Act, (
-        between(1, 2, Act),
-        expected_free_energy(Beliefs, Act, EFE)
-    ), EFEs),
-    keysort(EFEs, [MinEFE-Action|_]).
+% The action with the least expected free energy
+select_action(Beliefs, EFEs, Action) :-
+    findall(EFE-A, (b_matrix(A, _, _), expected_free_energy(Beliefs, A, EFE)), Pairs),
+    findall(EFE, member(EFE-_, Pairs), EFEs),
+    keysort(Pairs, [_-Action|_]).
 
-% Complete perception-action cycle
-step(Observation, OldBeliefs, Action, NewBeliefs) :-
-    update_beliefs(Observation, OldBeliefs, NewBeliefs),
-    select_action(NewBeliefs, Action).
+% One perception-action cycle; the predicted beliefs become the next prior.
+step(Observation, Prior, VFE, EFEs, Action, Beliefs, NextPrior) :-
+    update_beliefs(Observation, Prior, Beliefs),
+    variational_free_energy(Observation, Prior, Beliefs, VFE),
+    select_action(Beliefs, EFEs, Action),
+    predict_beliefs(Beliefs, Action, NextPrior).
 
-% Demo predicate
-demo(Cycle) :- demo(Cycle, [
-    belief(1, 0.25), belief(2, 0.25), 
-    belief(3, 0.25), belief(4, 0.25)
-]).
+format_list(Values, Text) :-
+    maplist([V, T]>>format(atom(T), '~4f', [V]), Values, Parts),
+    atomic_list_concat(Parts, ', ', Joined),
+    format(atom(Text), '[~w]', [Joined]).
 
-demo(0, _) :- 
-    write('Prolog Active Inference Demo'), nl,
-    write('Initial beliefs: [0.25, 0.25, 0.25, 0.25]'), nl.
+run([], _, _).
+run([Observation|Rest], Cycle, Prior) :-
+    step(Observation, Prior, VFE, EFEs, Action, Beliefs, NextPrior),
+    format_list(EFEs, EFEText),
+    format_list(Beliefs, BeliefText),
+    format('Cycle ~d: Observation=~d, VFE=~4f, EFE=~w, Action=~d, Beliefs=~w~n',
+           [Cycle, Observation, VFE, EFEText, Action, BeliefText]),
+    Next is Cycle + 1,
+    run(Rest, Next, NextPrior).
 
-demo(Cycle, Beliefs) :-
-    Cycle > 0,
-    Cycle =< 5,
-    Observation is (Cycle - 1) mod 3 + 1,
-    step(Observation, Beliefs, Action, NewBeliefs),
-    
-    write('Cycle '), write(Cycle), 
-    write(': Observation='), write(Observation),
-    write(', Action='), write(Action),
-    write(', Beliefs=['),
-    
-    findall(B, member(belief(_, B), NewBeliefs), BeliefValues),
-    write_beliefs(BeliefValues),
-    write(']'), nl,
-    
-    NextCycle is Cycle + 1,
-    demo(NextCycle, NewBeliefs).
-
-write_beliefs([B]) :- format('~3f', [B]).
-write_beliefs([B|Rest]) :- 
-    format('~3f', [B]), write(', '),
-    write_beliefs(Rest).
-
-% Run demo
-:- demo(0).
+demo :-
+    writeln('Prolog Active Inference Demo'),
+    d_vector(Prior),
+    run([1, 2, 3, 1, 2], 1, Prior).

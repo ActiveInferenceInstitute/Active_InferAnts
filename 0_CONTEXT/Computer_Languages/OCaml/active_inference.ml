@@ -1,85 +1,90 @@
-(* Active Inference Implementation in OCaml *)
+(* Active Inference Implementation in OCaml
+
+   Perception minimizes variational free energy and planning minimizes expected
+   free energy, as defined in ../FREE_ENERGY.md. *)
 
 type active_inference_agent = {
-  num_states : int;
-  num_observations : int;
-  num_actions : int;
   mutable beliefs : float array;
-  a_matrix : float array array;
-  b_matrix : float array array;
-  c_vector : float array;
-  d_vector : float array;
+  mutable prior : float array;
+  a_matrix : float array array;  (* P(o|s), indexed observation, state *)
+  b_matrix : float array array;  (* per action: probability of staying, advancing *)
+  c_vector : float array;        (* log preferences over observations *)
 }
 
 let create_agent () = {
-  num_states = 4;
-  num_observations = 3;
-  num_actions = 2;
   beliefs = [|0.25; 0.25; 0.25; 0.25|];
+  prior = [|0.25; 0.25; 0.25; 0.25|];
   a_matrix = [|
-    [|0.8; 0.1; 0.1|];
-    [|0.1; 0.8; 0.1|];
-    [|0.1; 0.1; 0.8|]
+    [|0.8; 0.1; 0.1; 0.3|];
+    [|0.1; 0.8; 0.1; 0.4|];
+    [|0.1; 0.1; 0.8; 0.3|]
   |];
   b_matrix = [|
     [|0.9; 0.1|];
     [|0.1; 0.9|]
   |];
   c_vector = [|0.0; 0.5; 0.0|];
-  d_vector = [|0.5; 0.5|];
 }
 
-let normalize_array arr =
-  let total = Array.fold_left (+.) 0.0 arr in
-  if total > 0.0 then
-    Array.map (fun x -> x /. total) arr
-  else
-    arr
+let sum = Array.fold_left (+.) 0.0
 
+(* Exact posterior q(s) proportional to P(o|s) p(s) *)
 let update_beliefs agent observation =
-  let likelihood = agent.a_matrix.(observation - 1) in
-  let posterior = Array.map2 ( *. ) likelihood agent.beliefs in
-  agent.beliefs <- normalize_array posterior
+  let joint = Array.map2 ( *. ) agent.a_matrix.(observation - 1) agent.prior in
+  let total = sum joint in
+  agent.beliefs <- Array.map (fun p -> p /. total) joint
 
+(* Perception: F = E_q[ln q(s) - ln p(s) - ln P(o|s)] *)
+let calculate_variational_free_energy agent observation =
+  sum (Array.mapi (fun s q ->
+    if q > 0.0 then
+      q *. (log q -. log agent.prior.(s) -. log agent.a_matrix.(observation - 1).(s))
+    else 0.0
+  ) agent.beliefs)
+
+(* q(s'|a) *)
+let predict_beliefs agent action =
+  let b = agent.b_matrix.(action - 1) in
+  let n = Array.length agent.beliefs in
+  Array.mapi (fun s q ->
+    b.(0) *. q +. b.(1) *. agent.beliefs.((s + n - 1) mod n)
+  ) agent.beliefs
+
+(* Planning: G(a) = KL[q(o|a) || p(o)] + E_q(s'|a)[H[P(o|s')]] *)
 let calculate_expected_free_energy agent action =
-  Array.fold_left (fun acc belief ->
-    acc +. if belief > 0.0 then -. belief *. log(belief) else 0.0
-  ) 0.0 agent.beliefs
+  let predicted = predict_beliefs agent action in
+  let log_norm = log (sum (Array.map exp agent.c_vector)) in
+  let risk = sum (Array.mapi (fun o row ->
+    let q_o = sum (Array.map2 ( *. ) row predicted) in
+    q_o *. (log q_o -. (agent.c_vector.(o) -. log_norm))
+  ) agent.a_matrix) in
+  let ambiguity = sum (Array.map (fun row ->
+    sum (Array.map2 (fun p q -> -. q *. p *. log p) row predicted)
+  ) agent.a_matrix) in
+  risk +. ambiguity
 
-let select_action agent =
-  let rec find_min_action current best_efe best_action =
-    if current > agent.num_actions then best_action
-    else
-      let efe = calculate_expected_free_energy agent current in
-      if efe < best_efe then
-        find_min_action (current + 1) efe current
-      else
-        find_min_action (current + 1) best_efe best_action
-  in
-  find_min_action 1 infinity 1
-
+(* One perception-action cycle; the predicted beliefs become the next prior. *)
 let step agent observation =
   update_beliefs agent observation;
-  select_action agent
+  let vfe = calculate_variational_free_energy agent observation in
+  let efe = Array.init (Array.length agent.b_matrix)
+      (fun a -> calculate_expected_free_energy agent (a + 1)) in
+  let best = ref 0 in
+  Array.iteri (fun a g -> if g < efe.(!best) then best := a) efe;
+  let action = !best + 1 in
+  agent.prior <- predict_beliefs agent action;
+  (vfe, efe, action)
 
-let print_beliefs agent =
-  print_string "Beliefs: ";
-  Array.iteri (fun i belief ->
-    Printf.printf "%.3f" belief;
-    if i < Array.length agent.beliefs - 1 then print_string ", "
-  ) agent.beliefs;
-  print_newline ()
+let format_list values =
+  "[" ^ String.concat ", "
+    (Array.to_list (Array.map (Printf.sprintf "%.4f") values)) ^ "]"
 
 (* Demo *)
 let () =
   print_endline "OCaml Active Inference Demo";
   let agent = create_agent () in
-  print_string "Initial ";
-  print_beliefs agent;
-  
-  for cycle = 1 to 5 do
-    let observation = (cycle - 1) mod 3 + 1 in
-    let action = step agent observation in
-    Printf.printf "Cycle %d: Observation=%d, Action=%d, " cycle observation action;
-    print_beliefs agent
-  done
+  List.iteri (fun i observation ->
+    let (vfe, efe, action) = step agent observation in
+    Printf.printf "Cycle %d: Observation=%d, VFE=%.4f, EFE=%s, Action=%d, Beliefs=%s\n"
+      (i + 1) observation vfe (format_list efe) action (format_list agent.beliefs)
+  ) [1; 2; 3; 1; 2]

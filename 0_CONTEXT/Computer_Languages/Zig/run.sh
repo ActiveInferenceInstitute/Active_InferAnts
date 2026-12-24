@@ -25,9 +25,5 @@ echo "🚀 Running Zig active inference simulation..."
 ./active_inference
 
 # Run with optimizations
-echo "⚡ Running optimized version..."
-zig build-exe -O ReleaseFast active_inference.zig
-./active_inference
-
 echo ""
 echo "✅ Zig simulation completed successfully!"

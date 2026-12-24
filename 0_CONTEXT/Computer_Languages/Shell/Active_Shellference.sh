@@ -2,9 +2,10 @@
 
 #########################################################################
 # Active Inference Simulation in Shell
-# This script simulates an active inference process, demonstrating how an
-# agent updates its beliefs and selects actions based on the Free Energy
-# Principle.
+#
+# Perception minimizes variational free energy and planning minimizes expected
+# free energy, as defined in ../FREE_ENERGY.md. The shell holds the state of the
+# agent and awk does the arithmetic. Lists are passed as strings of numbers.
 #########################################################################
 
 # Load configuration from script-relative path
@@ -14,210 +15,159 @@ if ! source "${SCRIPT_DIR}/config.sh"; then
     exit 1
 fi
 
-# Print each bc result on one line; wrapped output cannot be read back as an array
-export BC_LINE_LENGTH=0
-
-# Define global variables
-declare -A simulation
-declare -i time_steps
-declare -i precision
-
-# Load CONFIG_* values into simulation associative array and scalar variables.
-initialize_simulation() {
-    simulation[environment]="${CONFIG_ENVIRONMENT}"
-    simulation[beliefs]="${CONFIG_INITIAL_BELIEFS}"
-    simulation[preferences]="${CONFIG_PREFERENCES}"
-    simulation[transition_probs]="${CONFIG_TRANSITION_PROBS}"
-    time_steps="${CONFIG_TIME_STEPS}"
-    precision="${CONFIG_PRECISION}"
-}
-
-# KL divergence: sum of belief_i * log(belief_i / preference_i) across states.
-calculate_kl_divergence() {
-    local -n beliefs_ref=$1
-    local -n preferences_ref=$2
-    local kl_divergence=0
-
-    for i in "${!beliefs_ref[@]}"; do
-        local belief=${beliefs_ref[$i]}
-        local preference=${preferences_ref[$i]}
-        local term
-        term=$(echo "scale=$precision; $kl_divergence + $belief * (l($belief) - l($preference))" | bc -l)
-        if [ -z "$term" ]; then
-            echo "ERROR: KL divergence computation failed at index $i" >&2
-            return 1
-        fi
-        kl_divergence=$term
-    done
-
-    echo "$kl_divergence"
-}
-
-# Expected free energy: sum over states of belief_i * expected_surprise_i,
-# where expected_surprise uses transition probs and log-preferences.
-calculate_efe() {
-    local -n beliefs_ref=$1
-    local -n preferences_ref=$2
-    local -n transition_probs_ref=$3
-    local efe=0
-    local env_size=${#beliefs_ref[@]}
-
-    for i in "${!beliefs_ref[@]}"; do
-        local expected_surprise=0
-        for j in "${!beliefs_ref[@]}"; do
-            local idx=$((i * env_size + j))
-            local term
-            term=$(echo "scale=$precision; $expected_surprise + ${transition_probs_ref[$idx]} * (${preferences_ref[$j]} - l(${beliefs_ref[$i]}))" | bc -l)
-            if [ -z "$term" ]; then
-                echo "ERROR: EFE inner computation failed at [$i,$j]" >&2
-                return 1
-            fi
-            expected_surprise=$term
-        done
-        local efe_term
-        efe_term=$(echo "scale=$precision; $efe + ${beliefs_ref[$i]} * $expected_surprise" | bc -l)
-        if [ -z "$efe_term" ]; then
-            echo "ERROR: EFE outer computation failed at state $i" >&2
-            return 1
-        fi
-        efe=$efe_term
-    done
-
-    echo "$efe"
-}
-
-# Bayes update: new_belief_i = sum_j(belief_j * T[j,i]) * preference_i, then normalize.
+# Exact posterior: q(s) = P(o|s) p(s) / P(o).
+# Arguments: prior, observation.
 update_beliefs() {
-    local -n beliefs_ref=$1
-    local -n preferences_ref=$2
-    local -n transition_probs_ref=$3
-    local env_size=${#beliefs_ref[@]}
-    local updated_beliefs=()
-
-    for i in "${!beliefs_ref[@]}"; do
-        local posterior=0
-        for j in "${!beliefs_ref[@]}"; do
-            local idx=$((j * env_size + i))
-            local inner_term
-            inner_term=$(echo "scale=$precision; $posterior + ${beliefs_ref[$j]} * ${transition_probs_ref[$idx]}" | bc -l)
-            if [ -z "$inner_term" ]; then
-                echo "ERROR: update_beliefs inner computation failed at [$i,$j]" >&2
-                return 1
-            fi
-            posterior=$inner_term
-        done
-        local outer_term
-        outer_term=$(echo "scale=$precision; $posterior * ${preferences_ref[$i]}" | bc -l)
-        if [ -z "$outer_term" ]; then
-            echo "ERROR: update_beliefs outer computation failed at state $i" >&2
-            return 1
-        fi
-        updated_beliefs+=("$outer_term")
-    done
-
-    # Normalize the beliefs
-    local total_belief
-    total_belief=$(IFS=+; echo "scale=$precision; ${updated_beliefs[*]}" | bc -l)
-    if [ -z "$total_belief" ] || [ "$total_belief" = "0" ]; then
-        echo "ERROR: update_beliefs normalization failed (zero or empty total)" >&2
-        return 1
-    fi
-
-    for i in "${!updated_beliefs[@]}"; do
-        updated_beliefs[$i]=$(echo "scale=$precision; ${updated_beliefs[$i]} / $total_belief" | bc -l)
-    done
-
-    echo "${updated_beliefs[*]}"
+    awk -v prior="$1" -v o="$2" -v likelihood="$CONFIG_LIKELIHOOD" 'BEGIN {
+        n = split(prior, p); split(likelihood, A)
+        for (s = 1; s <= n; s++) total += q[s] = A[(o - 1) * n + s] * p[s]
+        if (total <= 0) {
+            print "ERROR: the model gives observation " o " no probability" > "/dev/stderr"
+            exit 1
+        }
+        for (s = 1; s <= n; s++) printf "%.17g%s", q[s] / total, s < n ? " " : "\n"
+    }'
 }
 
-# Pick action minimizing EFE; each action uses its own transition-prob slice.
-# The names differ from those in calculate_efe, which would otherwise refer to itself.
-select_action() {
-    local -n action_beliefs_ref=$1
-    local -n action_preferences_ref=$2
-    local -n all_transition_probs_ref=$3
-    local -n environment_ref=$4
-    local min_efe=1000000  # Sentinel: larger than any realistic EFE for this simulation
-    local selected_action=""
-    local env_size=${#action_beliefs_ref[@]}
-    local action_idx=0
-
-    for action in "${environment_ref[@]}"; do
-        # Extract transition probs for this action (offset = action_idx * env_size^2)
-        local action_offset=$(( action_idx * env_size * env_size ))
-        local action_trans=()
-        for k in $(seq 0 $(( env_size * env_size - 1 ))); do
-            action_trans+=("${all_transition_probs_ref[$((action_offset + k))]}")
-        done
-
-        local efe
-        efe=$(calculate_efe action_beliefs_ref action_preferences_ref action_trans) || return 1
-        if (( $(echo "$efe < $min_efe" | bc -l) )); then
-            min_efe=$efe
-            selected_action=$action
-        fi
-        (( action_idx++ )) || true
-    done
-
-    echo "$selected_action"
+# Perception: F = E_q[ln q(s) - ln p(s) - ln P(o|s)].
+# Arguments: beliefs, prior, observation.
+calculate_vfe() {
+    awk -v beliefs="$1" -v prior="$2" -v o="$3" -v likelihood="$CONFIG_LIKELIHOOD" 'BEGIN {
+        n = split(beliefs, q); split(prior, p); split(likelihood, A)
+        for (s = 1; s <= n; s++)
+            if (q[s] > 0) vfe += q[s] * (log(q[s]) - log(p[s]) - log(A[(o - 1) * n + s]))
+        printf "%.17g\n", vfe
+    }'
 }
 
-# The model needs one preference per state and, for each action, a transition
-# probability for every pair of states.
-check_dimensions() {
-    local -a beliefs preferences transition_probs environment
-    read -ra beliefs <<< "${simulation[beliefs]}"
-    read -ra preferences <<< "${simulation[preferences]}"
-    read -ra transition_probs <<< "${simulation[transition_probs]}"
-    read -ra environment <<< "${simulation[environment]}"
-    local states=${#beliefs[@]}
-    local expected=$(( ${#environment[@]} * states * states ))
-
-    if (( ${#preferences[@]} != states || ${#transition_probs[@]} != expected )); then
-        echo "ERROR: config.sh has $states beliefs and ${#environment[@]} action(s)," \
-            "which need $states preferences and $expected transition probabilities;" \
-            "it has ${#preferences[@]} and ${#transition_probs[@]}" >&2
-        return 1
-    fi
+# Predicted beliefs after an action: q(s'|a).
+# Arguments: beliefs, action number.
+predict_beliefs() {
+    awk -v beliefs="$1" -v a="$2" -v transitions="$CONFIG_TRANSITION_PROBS" 'BEGIN {
+        n = split(beliefs, q); split(transitions, B)
+        for (to = 1; to <= n; to++) {
+            total = 0
+            for (from = 1; from <= n; from++)
+                total += q[from] * B[((a - 1) * n + from - 1) * n + to]
+            printf "%.17g%s", total, to < n ? " " : "\n"
+        }
+    }'
 }
 
-# Main loop: update beliefs, compute VFE, select action at each time step.
+# Planning: G(a) = KL[q(o|a) || p(o)] + E_q(s'|a)[H[P(o|s')]], risk plus ambiguity.
+# Arguments: beliefs, action number.
+calculate_efe() {
+    local predicted
+    predicted=$(predict_beliefs "$1" "$2") || return 1
+    awk -v predicted="$predicted" -v likelihood="$CONFIG_LIKELIHOOD" \
+        -v preferences="$CONFIG_LOG_PREFERENCES" 'BEGIN {
+        n = split(predicted, q); split(likelihood, A); m = split(preferences, C)
+        for (o = 1; o <= m; o++) norm += exp(C[o])
+        for (o = 1; o <= m; o++) {
+            q_o = 0
+            for (s = 1; s <= n; s++) {
+                l = A[(o - 1) * n + s]
+                q_o += l * q[s]
+                if (l > 0) ambiguity -= q[s] * l * log(l)
+            }
+            if (q_o > 0) risk += q_o * (log(q_o) - (C[o] - log(norm)))
+        }
+        printf "%.17g\n", risk + ambiguity
+    }'
+}
+
+# Number of the least of its arguments, counting from 1
+index_of_least() {
+    awk 'BEGIN {
+        best = 1
+        for (i = 2; i < ARGC; i++) if (ARGV[i] + 0 < ARGV[best] + 0) best = i
+        print best
+    }' "$@"
+}
+
+# Print a list as [a, b, c] with four decimals
+format_list() {
+    awk -v values="$*" 'BEGIN {
+        n = split(values, v)
+        printf "["
+        for (i = 1; i <= n; i++) printf "%.4f%s", v[i], i < n ? ", " : "]\n"
+    }'
+}
+
+# The model needs a likelihood for every observation and state, a transition
+# probability for every action and pair of states, and probabilities that sum to 1.
+check_configuration() {
+    awk -v actions="$CONFIG_ACTIONS" -v prior="$CONFIG_INITIAL_BELIEFS" \
+        -v preferences="$CONFIG_LOG_PREFERENCES" -v likelihood="$CONFIG_LIKELIHOOD" \
+        -v transitions="$CONFIG_TRANSITION_PROBS" -v observations="$CONFIG_OBSERVATIONS" '
+    function fail(message) {
+        print "ERROR: config.sh: " message > "/dev/stderr"
+        failed = 1
+        exit 1
+    }
+    function check_sum(total, what) {
+        if (total < 0.999 || total > 1.001) fail(what " sums to " total ", not 1")
+    }
+    BEGIN {
+        k = split(actions, names); n = split(prior, p); m = split(preferences, C)
+        a_size = split(likelihood, A); b_size = split(transitions, B)
+        if (a_size != m * n || b_size != k * n * n)
+            fail(n " beliefs, " m " preferences and " k " action(s) need " m * n \
+                " likelihoods and " k * n * n " transition probabilities; it has " \
+                a_size " and " b_size)
+
+        for (s = 1; s <= n; s++) total += p[s]
+        check_sum(total, "the prior")
+        for (s = 1; s <= n; s++) {
+            total = 0
+            for (o = 1; o <= m; o++) total += A[(o - 1) * n + s]
+            check_sum(total, "the likelihood of state " s)
+        }
+        for (row = 1; row <= k * n; row++) {
+            total = 0
+            for (to = 1; to <= n; to++) total += B[(row - 1) * n + to]
+            check_sum(total, "transition row " row)
+        }
+        t = split(observations, seen)
+        for (i = 1; i <= t; i++)
+            if (seen[i] !~ /^[0-9]+$/ || seen[i] < 1 || seen[i] > m)
+                fail("observation " seen[i] " is not between 1 and " m)
+    }'
+}
+
+# Main loop: perceive, plan, act.
 run_simulation() {
-    initialize_simulation
-    check_dimensions || return 1
+    check_configuration || return 1
 
-    echo "Starting Active Inference Simulation"
-    echo "======================================"
+    local -a actions observations efe
+    read -ra actions <<< "$CONFIG_ACTIONS"
+    read -ra observations <<< "$CONFIG_OBSERVATIONS"
+    local prior="$CONFIG_INITIAL_BELIEFS" cycle=0
+    local observation beliefs vfe a action
 
-    for ((t=1; t<=time_steps; t++)); do
-        echo "Time step: $t"
+    for observation in "${observations[@]}"; do
+        cycle=$((cycle + 1))
+        beliefs=$(update_beliefs "$prior" "$observation") || return 1
+        vfe=$(calculate_vfe "$beliefs" "$prior" "$observation") || return 1
+        efe=()
+        for ((a = 1; a <= ${#actions[@]}; a++)); do
+            efe+=("$(calculate_efe "$beliefs" "$a")") || return 1
+        done
+        action=$(index_of_least "${efe[@]}") || return 1
 
-        # Convert space-separated strings to arrays
-        read -ra beliefs <<< "${simulation[beliefs]}"
-        read -ra environment <<< "${simulation[environment]}"
-        read -ra preferences <<< "${simulation[preferences]}"
-        read -ra transition_probs <<< "${simulation[transition_probs]}"
+        printf 'Cycle %d: Observation=%d, VFE=%.4f, EFE=%s, Action=%d, Beliefs=%s\n' \
+            "$cycle" "$observation" "$vfe" "$(format_list "${efe[@]}")" "$action" \
+            "$(format_list "$beliefs")"
+        echo "  Selected action: ${actions[action - 1]}"
 
-        # Update beliefs based on current state
-        local updated_beliefs
-        updated_beliefs=$(update_beliefs beliefs preferences transition_probs) || return 1
-        simulation[beliefs]="$updated_beliefs"
-
-        # Calculate Variational Free Energy
-        local vfe
-        vfe=$(calculate_kl_divergence beliefs preferences) || return 1
-        echo "Variational Free Energy: $vfe"
-
-        # Select action based on Expected Free Energy
-        local selected_action
-        selected_action=$(select_action beliefs preferences transition_probs environment) || return 1
-        echo "Selected Action: $selected_action"
-
-        echo "--------------------------------------"
+        # The predicted beliefs become the next prior.
+        prior=$(predict_beliefs "$beliefs" "$action") || return 1
     done
 
     echo "Simulation completed"
 }
 
-# Execute the simulation
-run_simulation || exit 1
+# Execute the simulation, unless this file is being sourced
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+    run_simulation || exit 1
+fi

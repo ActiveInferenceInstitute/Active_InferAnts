@@ -10,6 +10,7 @@ Perl — scripting implementation
 
 - 📄 `AGENTS.md`
 - 📄 `Perl_Agent.pl`
+- 📄 `Perl_FreeEnergy.pl`
 - 📄 `README.md`
 - 📄 `SKILL.md`
 - 📄 `SPEC.md`
@@ -18,7 +19,7 @@ Perl — scripting implementation
 ## Agent Instructions
 
 - Maintain language-specific Active Inference implementation.
-- Ensure algorithmic parity with reference (Python) implementation.
+- Follow the free energies defined in [`FREE_ENERGY.md`](../FREE_ENERGY.md), and keep the reference check passing.
 - Document language-specific idioms and optimizations.
 - Follow the repository's CC BY 4.0 license.
 - Maintain consistency with parent and sibling directory conventions.

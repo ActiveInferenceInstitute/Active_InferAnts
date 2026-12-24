@@ -1,22 +1,22 @@
-# Active Inference - D Implementation
+# Active Inference in D
 
-## Overview
+A discrete active inference agent: exact belief updating, and a choice between two actions.
 
-Active Inference implementation using the D programming language, leveraging D's metaprogramming and compile-time features for efficient belief updating and free energy minimization.
+## Files
 
-## Features
+- [`active_inference.d`](active_inference.d): the agent and the demo
+- [`run.sh`](run.sh): builds and runs the port
 
-- Belief updating via Bayesian inference
-- Variational free energy calculation (KL divergence)
-- Softmax policy selection over expected free energy
-- Compile-time array operations
+## Free energy
 
-## Requirements
+Perception minimizes variational free energy and planning minimizes expected free
+energy, as defined in [FREE_ENERGY.md](../FREE_ENERGY.md). The demo runs the agent on the shared
+reference model and prints the same five lines as
+[`free_energy_reference.py`](../free_energy_reference.py).
 
-- D compiler (DMD, LDC2, or GDC)
-- Standard library only
+## Running
 
-## Usage
+Needs LDC. `run.sh` also accepts DMD and GDC, which have not been checked.
 
 ```bash
 ./run.sh

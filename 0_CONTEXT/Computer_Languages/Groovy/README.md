@@ -1,21 +1,22 @@
-# Active Inference - Groovy Implementation
+# Active Inference in Groovy
 
-## Overview
+A discrete active inference agent: exact belief updating, and a choice between two actions.
 
-Active Inference implementation using Groovy, leveraging its GDK enhancements, closures, and JVM ecosystem.
+## Files
 
-## Features
+- [`active_inference.groovy`](active_inference.groovy): the agent and the demo
+- [`run.sh`](run.sh): builds and runs the port
 
-- Bayesian belief updating
-- Free energy calculation
-- Softmax policy selection
-- GDK collection operations
+## Free energy
 
-## Requirements
+Perception minimizes variational free energy and planning minimizes expected free
+energy, as defined in [FREE_ENERGY.md](../FREE_ENERGY.md). The demo runs the agent on the shared
+reference model and prints the same five lines as
+[`free_energy_reference.py`](../free_energy_reference.py).
 
-- Groovy 3.0+ (or JDK with Groovy standalone)
+## Running
 
-## Usage
+Needs Groovy.
 
 ```bash
 ./run.sh

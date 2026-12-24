@@ -1,26 +1,25 @@
 package activeinference
 
-import scala.collection.mutable.ArrayBuffer
 import scala.math.{exp, log, max, min}
 import scala.util.Random
 
 /**
  * Active Inference Agent Implementation in Scala
  *
- * This implementation demonstrates the Active Inference framework using Scala's
- * functional programming capabilities, immutable data structures, and type safety.
+ * Perception minimizes variational free energy and planning minimizes expected
+ * free energy, as defined in FREE_ENERGY.md in the languages directory.
  */
 
 // Core data types
 case class GenerativeModel(
-  aMatrix: Vector[Vector[Double]], // Likelihood P(o|s)
-  bMatrix: Vector[Vector[Vector[Double]]], // Transition P(s'|s,a)
-  cVector: Vector[Double], // Preferences P(o)
+  aMatrix: Vector[Vector[Double]], // Likelihood P(o|s), indexed (observation)(state)
+  bMatrix: Vector[Vector[Vector[Double]]], // Transition P(s'|s,a), indexed (action)(state)(next state)
+  cVector: Vector[Double], // Log preferences over observations, up to a constant
   dVector: Vector[Double]  // Prior beliefs P(s)
 )
 
 case class AgentState(
-  beliefs: Vector[Double],
+  beliefs: Vector[Vector[Double]],
   observations: Vector[Int],
   actions: Vector[Int],
   freeEnergy: Vector[Double]
@@ -44,13 +43,16 @@ case class AgentConfig(
 /**
  * Active Inference Agent
  */
-class ActiveInferenceAgent(config: AgentConfig) {
+class ActiveInferenceAgent(config: AgentConfig, model: Option[GenerativeModel] = None) {
 
   private val random = new Random()
 
   // Initialize generative model
-  private val generativeModel = initializeGenerativeModel()
+  private val generativeModel = model.getOrElse(initializeGenerativeModel())
   private var currentBeliefs = generativeModel.dVector
+  private var prior = generativeModel.dVector     // prior used by the latest belief update
+  private var nextPrior = generativeModel.dVector // prior for the next belief update
+  private var lastObservation: Option[Int] = None
   private var history = AgentState(
     beliefs = Vector.empty,
     observations = Vector.empty,
@@ -70,11 +72,9 @@ class ActiveInferenceAgent(config: AgentConfig) {
       max(0.0, min(1.0, baseProb + noise))
     }
 
-    // Normalize A-matrix rows
-    val normalizedAMatrix = aMatrix.map { row =>
-      val sum = row.sum
-      if (sum > 0) row.map(_ / sum) else row
-    }
+    // Normalize P(o|s) over the observations of each state
+    val stateSums = aMatrix.transpose.map(_.sum)
+    val normalizedAMatrix = aMatrix.map(_.zip(stateSums).map { case (p, sum) => p / sum })
 
     // B-matrix: State transitions P(s'|s,a)
     val bMatrix = Vector.tabulate(config.nActions, config.nStates, config.nStates) { (a, s, sNext) =>
@@ -95,7 +95,7 @@ class ActiveInferenceAgent(config: AgentConfig) {
       }
     }
 
-    // C-vector: Observation preferences
+    // C-vector: Log preferences, higher is preferred
     val cVector = Vector.tabulate(config.nObservations) { o =>
       if (o < config.nObservations / 2) 1.0 else 0.1
     }
@@ -117,11 +117,16 @@ class ActiveInferenceAgent(config: AgentConfig) {
     val likelihood = generativeModel.aMatrix(observation)
 
     // Bayesian update: posterior ∝ likelihood × prior
-    val posterior = likelihood.zip(currentBeliefs).map { case (l, b) => l * b }
+    val posterior = likelihood.zip(nextPrior).map { case (l, p) => l * p }
 
     // Normalize
     val sum = posterior.sum
-    currentBeliefs = if (sum > 0) posterior.map(_ / sum) else posterior
+    require(sum > 0, "The model gives this observation no probability")
+    prior = nextPrior
+    currentBeliefs = posterior.map(_ / sum)
+    // Unless an action is taken, the next observation is about the same state.
+    nextPrior = currentBeliefs
+    lastObservation = Some(observation)
 
     // Update history
     history = history.copy(beliefs = history.beliefs :+ currentBeliefs)
@@ -130,7 +135,9 @@ class ActiveInferenceAgent(config: AgentConfig) {
   }
 
   /**
-   * Calculate expected free energy for an action
+   * Calculate expected free energy, which planning minimizes:
+   * G(a) = KL[q(o|a) || p(o)] + E_q(s'|a)[H[P(o|s')]]
+   *      = -(pragmatic value + epistemic value)
    */
   def calculateExpectedFreeEnergy(action: Int): Double = {
     require(action >= 0 && action < config.nActions, s"Invalid action: $action")
@@ -138,14 +145,7 @@ class ActiveInferenceAgent(config: AgentConfig) {
     // Predict next beliefs
     val predictedBeliefs = predictBeliefs(action)
 
-    // Calculate pragmatic value (surprise about preferred observations)
-    val pragmaticValue = calculatePragmaticValue(predictedBeliefs)
-
-    // Calculate epistemic value (information gain)
-    val epistemicValue = calculateEpistemicValue(predictedBeliefs)
-
-    // Expected free energy
-    pragmaticValue - config.precision * epistemicValue
+    -(calculatePragmaticValue(predictedBeliefs) + calculateEpistemicValue(predictedBeliefs))
   }
 
   /**
@@ -168,12 +168,13 @@ class ActiveInferenceAgent(config: AgentConfig) {
     // Update beliefs
     updateBeliefs(observation)
 
-    // Calculate free energy
+    // Calculate variational free energy
     val fe = calculateVariationalFreeEnergy()
     history = history.copy(freeEnergy = history.freeEnergy :+ fe)
 
     // Select action
     val action = selectAction()
+    nextPrior = predictBeliefs(action) // the state after the action
     history = history.copy(actions = history.actions :+ action)
     history = history.copy(observations = history.observations :+ observation)
 
@@ -195,56 +196,46 @@ class ActiveInferenceAgent(config: AgentConfig) {
   }
 
   /**
-   * Calculate pragmatic value (expected surprise about preferred observations)
+   * Probability of each observation under predicted beliefs
+   */
+  private def predictObservations(predictedBeliefs: Vector[Double]): Vector[Double] =
+    generativeModel.aMatrix.map(_.zip(predictedBeliefs).map { case (l, p) => l * p }.sum)
+
+  /**
+   * Calculate pragmatic value: the expected log preference E_q(o|a)[ln p(o)]
    */
   private def calculatePragmaticValue(predictedBeliefs: Vector[Double]): Double = {
-    var pragmaticValue = 0.0
-
-    for (state <- 0 until config.nStates) {
-      if (predictedBeliefs(state) > 0) {
-        for (obs <- 0 until config.nObservations) {
-          val obsProb = generativeModel.aMatrix(obs)(state)
-          val preference = generativeModel.cVector(obs)
-          pragmaticValue += predictedBeliefs(state) * obsProb * preference
-        }
-      }
-    }
-
-    pragmaticValue
+    val logNorm = log(generativeModel.cVector.map(exp).sum)
+    predictObservations(predictedBeliefs)
+      .zip(generativeModel.cVector)
+      .map { case (q, preference) => q * (preference - logNorm) }
+      .sum
   }
 
   /**
-   * Calculate epistemic value (information gain)
+   * Calculate epistemic value: the expected information gain about the state,
+   * H[q(o|a)] - E_q(s'|a)[H[P(o|s')]]
    */
   private def calculateEpistemicValue(predictedBeliefs: Vector[Double]): Double = {
-    calculateEntropy(predictedBeliefs)
+    val ambiguity = generativeModel.aMatrix.transpose
+      .zip(predictedBeliefs)
+      .map { case (likelihood, p) => p * calculateEntropy(likelihood) }
+      .sum
+    calculateEntropy(predictObservations(predictedBeliefs)) - ambiguity
   }
 
   /**
-   * Calculate variational free energy
+   * Calculate variational free energy, which perception minimizes, for the latest
+   * observation: F = E_q[ln q(s) - ln p(s) - ln P(o|s)]
    */
   def calculateVariationalFreeEnergy(): Double = {
-    val expectedLikelihood = calculateExpectedLikelihood()
-    val entropy = calculateEntropy(currentBeliefs)
-    -expectedLikelihood - entropy
-  }
-
-  /**
-   * Calculate expected likelihood
-   */
-  private def calculateExpectedLikelihood(): Double = {
-    var expectedLikelihood = 0.0
-
-    for (obs <- 0 until config.nObservations) {
-      val likelihood = generativeModel.aMatrix(obs)
-      val expectedObsProb = likelihood.zip(currentBeliefs).map { case (l, b) => l * b }.sum
-
-      if (expectedObsProb > 0) {
-        expectedLikelihood += expectedObsProb * log(expectedObsProb)
-      }
-    }
-
-    expectedLikelihood
+    val observation = lastObservation.getOrElse(
+      throw new IllegalStateException("Variational free energy needs an observation"))
+    val likelihood = generativeModel.aMatrix(observation)
+    currentBeliefs.indices
+      .filter(currentBeliefs(_) > 0)
+      .map(s => currentBeliefs(s) * (log(currentBeliefs(s)) - log(prior(s)) - log(likelihood(s))))
+      .sum
   }
 
   /**
@@ -252,20 +243,6 @@ class ActiveInferenceAgent(config: AgentConfig) {
    */
   private def calculateEntropy(beliefs: Vector[Double]): Double = {
     -beliefs.filter(_ > 0).map(p => p * log(p)).sum
-  }
-
-  /**
-   * Learn from experience (simplified)
-   */
-  def learn(observation: Int, action: Int, nextObservation: Int): Unit = {
-    // Simple learning: reinforce the most likely state
-    val maxState = currentBeliefs.zipWithIndex.maxBy(_._1)._2
-
-    // Update A-matrix (observation likelihood)
-    val currentProb = generativeModel.aMatrix(observation)(maxState)
-    val newProb = currentProb + config.learningRate
-    // Note: In a full implementation, you'd create a new GenerativeModel
-    // For simplicity, we're not updating the immutable model here
   }
 
   /**
@@ -296,20 +273,21 @@ class ActiveInferenceAgent(config: AgentConfig) {
    * Print agent statistics
    */
   def printStatistics(): Unit = {
-    val stats = getStatistics()
+    val averageFreeEnergy =
+      if (history.freeEnergy.nonEmpty) history.freeEnergy.sum / history.freeEnergy.length else 0.0
     println("Active Inference Agent Statistics:")
     println("===================================")
     println(s"States: ${config.nStates}, Observations: ${config.nObservations}, Actions: ${config.nActions}")
     println(f"Precision: ${config.precision}%.2f, Learning Rate: ${config.learningRate}%.2f")
-    println(s"Total steps: ${stats("totalSteps")}")
+    println(s"Total steps: ${history.actions.length}")
     print("Final beliefs: [")
     currentBeliefs.zipWithIndex.foreach { case (belief, i) =>
       print(f"$belief%.3f")
       if (i < currentBeliefs.length - 1) print(", ")
     }
     println("]")
-    println(f"Average free energy: ${stats("averageFreeEnergy")}%.4f")
-    println(f"Belief entropy: ${stats("beliefEntropy")}%.4f")
+    println(f"Average free energy: $averageFreeEnergy%.4f")
+    println(f"Belief entropy: ${calculateEntropy(currentBeliefs)}%.4f")
   }
 }
 
@@ -317,6 +295,40 @@ class ActiveInferenceAgent(config: AgentConfig) {
  * Demonstration object
  */
 object ActiveInferenceDemo {
+  private val random = new Random()
+
+  /**
+   * Run the agent on the model of FREE_ENERGY.md. Observations and actions are
+   * printed counting from 1.
+   */
+  def runReferenceCheck(): Unit = {
+    val model = GenerativeModel(
+      aMatrix = Vector(
+        Vector(0.8, 0.1, 0.1, 0.3),
+        Vector(0.1, 0.8, 0.1, 0.4),
+        Vector(0.1, 0.1, 0.8, 0.3)
+      ),
+      bMatrix = Vector(0.9, 0.1).map { stay =>
+        Vector.tabulate(4, 4) { (s, sNext) =>
+          if (sNext == s) stay else if (sNext == (s + 1) % 4) 1 - stay else 0.0
+        }
+      },
+      cVector = Vector(0.0, 0.5, 0.0),
+      dVector = Vector.fill(4)(0.25)
+    )
+    val agent = new ActiveInferenceAgent(AgentConfig(), Some(model))
+    def list(values: Seq[Double]): String = values.map(v => f"$v%.4f").mkString("[", ", ", "]")
+
+    println("Reference check (see FREE_ENERGY.md):")
+    for ((observation, i) <- Seq(1, 2, 3, 1, 2).zipWithIndex) {
+      val (action, vfe) = agent.step(observation - 1)
+      val efe = (0 until 2).map(agent.calculateExpectedFreeEnergy)
+      println(f"Cycle ${i + 1}: Observation=$observation, VFE=$vfe%.4f, EFE=${list(efe)}, " +
+        s"Action=${action + 1}, Beliefs=${list(agent.getBeliefs)}")
+    }
+    println()
+  }
+
   def run(): Unit = {
     println("🧠 Active Inference Scala Implementation")
     println("=======================================")
@@ -406,6 +418,7 @@ object ActiveInferenceDemo {
 
   // Run demo if this file is executed directly
   def main(args: Array[String]): Unit = {
+    runReferenceCheck()
     run()
     runMultiAgentDemo()
   }

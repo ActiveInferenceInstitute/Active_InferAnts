@@ -1,7 +1,8 @@
 #!/usr/bin/env jock
 
 -- Active Inference Implementation in Jock
--- A functional programming approach to active inference using category theory
+-- A sketch in Haskell-like notation. It is not valid Jock, whose syntax is closer to
+-- Swift, and no tool runs it.
 
 -- Core data types
 data State = S1 | S2 | S3 | S4
@@ -15,7 +16,7 @@ data ProbDist a = ProbDist { values :: Map a Float, total :: Float }
 data GenerativeModel = GenerativeModel {
     a_matrix :: Map (State, Observation) Float,  -- P(o|s)
     b_matrix :: Map (State, Action, State) Float, -- P(s'|s,a)
-    c_vector :: Map Observation Float,           -- Preferences P(o)
+    c_vector :: Map Observation Float,           -- Log preferences, up to a constant
     d_vector :: Map State Float                  -- Prior P(s)
 }
 
@@ -55,7 +56,7 @@ init_model = GenerativeModel {
         ((S3, A3, S3), 0.4), ((S3, A3, S4), 0.3), ((S3, A3, S1), 0.3),
         ((S4, A3, S4), 0.4), ((S4, A3, S1), 0.3), ((S4, A3, S2), 0.3)
     ],
-    c_vector = fromList [(O1, 0.0), (O2, 0.5), (O3, 0.5)],
+    c_vector = fromList [(O1, 0.0), (O2, 0.5), (O3, 0.0)],
     d_vector = uniform_dist 4
 }
 
@@ -80,30 +81,42 @@ update_beliefs agent obs = agent {
         normalize dist = let total = sum $ map snd $ toList dist
                          in mapWithKey (\s v -> v / total) dist
 
--- Calculate variational free energy
-free_energy :: Agent -> Float
-free_energy agent = sum $ map (\(s, b) ->
-    if b > 0 then b * log (b / fromMaybe 0.25 (lookup s (d_vector $ model agent)))
-             else 0) $ toList $ beliefs agent
+-- Perception: F = E_q[ln q(s) - ln p(s) - ln P(o|s)], where the prior is the one
+-- that the beliefs were updated from (see ../FREE_ENERGY.md)
+variational_free_energy :: Agent -> Map State Float -> Observation -> Float
+variational_free_energy agent prior obs = sum [
+        if q > 0 then q * (log q - log (prob s prior) - log (prob (s, obs) (a_matrix $ model agent)))
+                 else 0
+        | (s, q) <- toList $ beliefs agent]
+
+-- Predict beliefs after an action: q(s'|a)
+predict_beliefs :: Agent -> Action -> Map State Float
+predict_beliefs agent act = fromList [
+        (s', sum [q * prob (s, act, s') (b_matrix $ model agent) | (s, q) <- toList $ beliefs agent])
+        | s' <- [S1, S2, S3, S4]]
+
+-- Planning: G(a) = KL[q(o|a) || p(o)] + E_q(s'|a)[H[P(o|s')]] (see ../FREE_ENERGY.md)
+expected_free_energy :: Agent -> Action -> Float
+expected_free_energy agent act = risk + ambiguity
+    where
+        predicted = toList $ predict_beliefs agent act
+        likelihood s o = prob (s, o) (a_matrix $ model agent)
+        q_obs o = sum [likelihood s o * q | (s, q) <- predicted]
+        log_norm = log $ sum [exp c | (_, c) <- toList $ c_vector $ model agent]
+        risk = sum [q_obs o * (log (q_obs o) - (c - log_norm)) | (o, c) <- toList $ c_vector $ model agent]
+        ambiguity = -sum [q * likelihood s o * log (likelihood s o) | (s, q) <- predicted, o <- [O1, O2, O3]]
 
 -- Select action by minimizing expected free energy
 select_action :: Agent -> Action
-select_action agent = minimumBy (comparing expected_fe) [A1, A2, A3]
-    where
-        expected_fe action = free_energy $ predict_beliefs agent action
-        predict_beliefs ag act = ag {
-            beliefs = normalize $ mapWithKey (\s b ->
-                sum [b * fromMaybe 0.1 (lookup (s, act, s') (b_matrix $ model ag))
-                    | s' <- [S1, S2, S3, S4]]) (beliefs ag)
-        }
-        normalize dist = let total = sum $ map snd $ toList dist
-                         in mapWithKey (\s v -> v / total) dist
+select_action agent = minimumBy (comparing (expected_free_energy agent)) [A1, A2, A3]
 
 -- Run simulation step
-step :: Agent -> Observation -> (Agent, Action)
-step agent obs = (updated_agent, action)
+-- The beliefs of the returned agent are the predicted ones: the next prior
+step :: Agent -> Observation -> (Agent, Action, Float)
+step agent obs = (updated_agent { beliefs = predict_beliefs updated_agent action }, action, vfe)
     where
         updated_agent = update_beliefs agent obs
+        vfe = variational_free_energy updated_agent (beliefs agent) obs
         action = select_action updated_agent
 
 -- Main simulation
@@ -116,17 +129,20 @@ main = do
     putStrLn $ "Initial beliefs: " ++ show (beliefs agent)
 
     let observations = [O1, O2, O3, O1, O2, O3, O1, O2, O3, O1]
-    let (final_agent, actions) = foldl (\(ag, acts) obs ->
-        let (new_ag, act) = step ag obs
-        in (new_ag, acts ++ [act])) (agent, []) observations
+    let (final_agent, actions, vfes) = foldl (\(ag, acts, fes) obs ->
+        let (new_ag, act, fe) = step ag obs
+        in (new_ag, acts ++ [act], fes ++ [fe])) (agent, [], []) observations
 
-    putStrLn $ "Final beliefs: " ++ show (beliefs final_agent)
+    putStrLn $ "Predicted beliefs after the last action: " ++ show (beliefs final_agent)
     putStrLn $ "Actions taken: " ++ show actions
-    putStrLn $ "Final free energy: " ++ show (free_energy final_agent)
+    putStrLn $ "Variational free energies: " ++ show vfes
 
     putStrLn "\n✅ Jock Active Inference simulation completed successfully!"
 
 -- Helper functions
+prob :: Ord k => k -> Map k Float -> Float
+prob key table = fromMaybe 0 $ lookup key table
+
 fromMaybe :: a -> Maybe a -> a
 fromMaybe def Nothing = def
 fromMaybe _ (Just x) = x

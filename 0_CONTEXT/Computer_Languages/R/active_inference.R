@@ -3,8 +3,8 @@
 # Active Inference Implementation in R
 # ====================================
 #
-# This script implements the Active Inference framework using R's statistical
-# computing capabilities and matrix operations.
+# Perception minimizes variational free energy and planning minimizes expected
+# free energy, as defined in ../FREE_ENERGY.md.
 #
 # Usage:
 #   Rscript active_inference.R single-agent
@@ -12,9 +12,7 @@
 #   Rscript active_inference.R demo
 
 # Load required libraries
-library(stats)
-library(MASS)
-library(Matrix)
+library(R6)
 
 #' Active Inference Agent Class
 #'
@@ -23,27 +21,36 @@ library(Matrix)
 #' @field n_actions Number of possible actions
 #' @field A_matrix Likelihood matrix p(o|s)
 #' @field B_matrix Transition matrices p(s'|s,a)
-#' @field C_vector Preferences p(o)
+#' @field C_vector Log preferences over observations, up to a constant
 #' @field D_vector Prior beliefs p(s)
 #' @field current_beliefs Current belief state
 #' @field learning_rate Learning rate for belief updates
-#' @field uncertainty_weight Weight for epistemic value
 #' @field precision Precision parameter
 #' @field output_dir Output directory for results
 ActiveInferenceAgent <- R6::R6Class("ActiveInferenceAgent",
 
   public = list(
+    n_states = NULL,
+    n_observations = NULL,
+    n_actions = NULL,
+    A_matrix = NULL,
+    B_matrix = NULL,
+    C_vector = NULL,
+    D_vector = NULL,
+    current_beliefs = NULL,
+    learning_rate = NULL,
+    precision = NULL,
+    output_dir = NULL,
 
     # Constructor
     initialize = function(n_states = 3, n_observations = 3, n_actions = 3,
-                         learning_rate = 0.1, uncertainty_weight = 0.1,
+                         learning_rate = 0.1,
                          precision = 1.0, output_dir = "output/single_agent") {
 
       self$n_states <- n_states
       self$n_observations <- n_observations
       self$n_actions <- n_actions
       self$learning_rate <- learning_rate
-      self$uncertainty_weight <- uncertainty_weight
       self$precision <- precision
       self$output_dir <- output_dir
 
@@ -54,7 +61,7 @@ ActiveInferenceAgent <- R6::R6Class("ActiveInferenceAgent",
       self$D_vector <- private$initialize_prior_vector()
 
       # Initialize beliefs
-      self$current_beliefs <- self$D_vector
+      private$reset_beliefs()
 
       # Initialize history
       private$belief_history <- list(self$current_beliefs)
@@ -65,6 +72,16 @@ ActiveInferenceAgent <- R6::R6Class("ActiveInferenceAgent",
 
       cat(sprintf("Active Inference Agent initialized with %d states, %d observations, %d actions\n",
                   n_states, n_observations, n_actions))
+    },
+
+    # Replace the generative model and return to its prior: A[observation, state],
+    # a list of B[state, next state] per action, log preferences C and the prior D
+    set_generative_model = function(A, B, C, D) {
+      self$A_matrix <- A
+      self$B_matrix <- B
+      self$C_vector <- C
+      self$D_vector <- D
+      private$reset_beliefs()
     },
 
     # Update beliefs given observation
@@ -78,13 +95,16 @@ ActiveInferenceAgent <- R6::R6Class("ActiveInferenceAgent",
         likelihood <- self$A_matrix[observation, ]
 
         # Bayesian update: posterior = prior * likelihood
-        posterior <- self$current_beliefs * likelihood
+        posterior <- private$next_prior * likelihood
+        if (sum(posterior) <= 0) {
+          stop("the model gives this observation no probability")
+        }
 
-        # Normalize
-        posterior <- posterior / sum(posterior)
-        posterior[is.na(posterior)] <- 0  # Handle division by zero
-
-        self$current_beliefs <- posterior
+        private$prior <- private$next_prior
+        self$current_beliefs <- posterior / sum(posterior)
+        # Unless an action is taken, the next observation is about the same state.
+        private$next_prior <- self$current_beliefs
+        private$last_observation <- observation
 
         # Record in history
         private$belief_history <- c(private$belief_history, list(self$current_beliefs))
@@ -97,16 +117,21 @@ ActiveInferenceAgent <- R6::R6Class("ActiveInferenceAgent",
       })
     },
 
-    # Calculate variational free energy
+    # Calculate variational free energy, which perception minimizes, for the latest
+    # observation: F = E_q[ln q(s) - ln p(s) - ln P(o|s)]
     calculate_vfe = function() {
-      # F = E_q[ln q(s) - ln p(o|s)] = -E_q[ln p(o|s)] + E_q[ln q(s)]
-      expected_likelihood <- private$calculate_expected_likelihood()
-      entropy <- private$calculate_entropy(self$current_beliefs)
-
-      return(-expected_likelihood - entropy)
+      if (is.null(private$last_observation)) {
+        stop("Variational free energy needs an observation")
+      }
+      q <- self$current_beliefs
+      held <- q > 0
+      likelihood <- self$A_matrix[private$last_observation, ]
+      return(sum(q[held] * (log(q[held]) - log(private$prior[held]) - log(likelihood[held]))))
     },
 
-    # Calculate expected free energy for an action
+    # Calculate expected free energy, which planning minimizes, for an action:
+    # G(a) = KL[q(o|a) || p(o)] + E_q(s'|a)[H[P(o|s')]]
+    #      = -(pragmatic value + epistemic value)
     calculate_efe = function(action) {
       if (action < 1 || action > self$n_actions) {
         stop(sprintf("Invalid action index: %d", action))
@@ -116,14 +141,14 @@ ActiveInferenceAgent <- R6::R6Class("ActiveInferenceAgent",
         # Predict next beliefs
         predicted_beliefs <- private$predict_beliefs(action)
 
-        # Calculate pragmatic value (surprise about preferred observations)
+        # Calculate pragmatic value (expected log preference)
         pragmatic_value <- private$calculate_pragmatic_value(predicted_beliefs)
 
-        # Calculate epistemic value (information gain)
+        # Calculate epistemic value (expected information gain)
         epistemic_value <- private$calculate_epistemic_value(predicted_beliefs)
 
         # Total EFE
-        efe <- pragmatic_value - self$uncertainty_weight * epistemic_value
+        efe <- -(pragmatic_value + epistemic_value)
 
         return(list(
           expected = efe,
@@ -165,6 +190,7 @@ ActiveInferenceAgent <- R6::R6Class("ActiveInferenceAgent",
 
       # Select and return action
       action <- self$select_action()
+      private$next_prior <- private$predict_beliefs(action)  # the state after the action
       private$action_history <- c(private$action_history, action)
       private$observation_history <- c(private$observation_history, observation)
 
@@ -217,7 +243,6 @@ ActiveInferenceAgent <- R6::R6Class("ActiveInferenceAgent",
         n_observations = self$n_observations,
         n_actions = self$n_actions,
         learning_rate = self$learning_rate,
-        uncertainty_weight = self$uncertainty_weight,
         precision = self$precision
       )
       write.table(as.data.frame(config), file.path(self$output_dir, "config.txt"),
@@ -225,6 +250,7 @@ ActiveInferenceAgent <- R6::R6Class("ActiveInferenceAgent",
 
       # Save statistics
       stats <- self$get_statistics()
+      stats <- lapply(stats, paste, collapse = " ")
       write.table(as.data.frame(stats), file.path(self$output_dir, "statistics.txt"),
                  sep = "\t", row.names = FALSE, quote = FALSE)
 
@@ -293,11 +319,10 @@ ActiveInferenceAgent <- R6::R6Class("ActiveInferenceAgent",
           noise <- runif(1, -0.1, 0.1)
           matrix[obs, state] <- max(0, min(1, base_prob + noise))
         }
-        # Normalize row
-        matrix[obs, ] <- matrix[obs, ] / sum(matrix[obs, ])
       }
 
-      return(matrix)
+      # Normalize P(o|s) over the observations of each state
+      return(sweep(matrix, 2, colSums(matrix), "/"))
     },
 
     # Initialize transition matrices B (p(s'|s,a))
@@ -337,12 +362,12 @@ ActiveInferenceAgent <- R6::R6Class("ActiveInferenceAgent",
       return(matrices)
     },
 
-    # Initialize preference vector C (p(o))
+    # Initialize preference vector C (log preferences, higher is preferred)
     initialize_preference_vector = function() {
       preferences <- rep(0.1, self$n_observations)
 
       # Prefer certain observations (e.g., food, safety)
-      preferences[1:floor(self$n_observations/2)] <- 1.0
+      preferences[seq_len(max(1, floor(self$n_observations / 2)))] <- 1.0
 
       return(preferences)
     },
@@ -359,27 +384,19 @@ ActiveInferenceAgent <- R6::R6Class("ActiveInferenceAgent",
       return(as.vector(predicted))
     },
 
-    # Calculate pragmatic value
+    # Calculate pragmatic value: the expected log preference E_q(o|a)[ln p(o)]
     calculate_pragmatic_value = function(predicted_beliefs) {
-      pragmatic_value <- 0
-
-      for (state in 1:self$n_states) {
-        if (predicted_beliefs[state] > 0) {
-          for (obs in 1:self$n_observations) {
-            obs_prob <- self$A_matrix[obs, state]
-            preference <- self$C_vector[obs]
-            pragmatic_value <- pragmatic_value +
-                             predicted_beliefs[state] * obs_prob * preference
-          }
-        }
-      }
-
-      return(pragmatic_value)
+      predicted_observations <- as.vector(self$A_matrix %*% predicted_beliefs)
+      log_preferences <- self$C_vector - log(sum(exp(self$C_vector)))
+      return(sum(predicted_observations * log_preferences))
     },
 
-    # Calculate epistemic value
+    # Calculate epistemic value: the expected information gain about the state,
+    # H[q(o|a)] - E_q(s'|a)[H[P(o|s')]]
     calculate_epistemic_value = function(predicted_beliefs) {
-      return(private$calculate_entropy(predicted_beliefs))
+      predicted_observations <- as.vector(self$A_matrix %*% predicted_beliefs)
+      ambiguity <- sum(predicted_beliefs * apply(self$A_matrix, 2, private$calculate_entropy))
+      return(private$calculate_entropy(predicted_observations) - ambiguity)
     },
 
     # Calculate Shannon entropy
@@ -388,22 +405,18 @@ ActiveInferenceAgent <- R6::R6Class("ActiveInferenceAgent",
       return(-sum(beliefs * log(beliefs)))
     },
 
-    # Calculate expected likelihood
-    calculate_expected_likelihood = function() {
-      expected_likelihood <- 0
-
-      for (obs in 1:self$n_observations) {
-        likelihood <- self$A_matrix[obs, ]
-        expected_obs_prob <- sum(self$current_beliefs * likelihood)
-        if (expected_obs_prob > 0) {
-          expected_likelihood <- expected_likelihood + expected_obs_prob * log(expected_obs_prob)
-        }
-      }
-
-      return(expected_likelihood)
+    # Start again from the prior over the first state
+    reset_beliefs = function() {
+      self$current_beliefs <- self$D_vector
+      private$prior <- self$D_vector
+      private$next_prior <- self$D_vector
+      private$last_observation <- NULL
     },
 
     # Private fields
+    prior = NULL,             # prior used by the latest belief update
+    next_prior = NULL,        # prior for the next belief update
+    last_observation = NULL,
     belief_history = NULL,
     action_history = NULL,
     observation_history = NULL,
@@ -423,6 +436,17 @@ ActiveInferenceAgent <- R6::R6Class("ActiveInferenceAgent",
 AntColonyEnvironment <- R6::R6Class("AntColonyEnvironment",
 
   public = list(
+    grid_size = NULL,
+    n_ants = NULL,
+    food_sources = NULL,
+    pheromone_decay = NULL,
+    max_steps = NULL,
+    output_dir = NULL,
+    home_pheromone = NULL,
+    food_pheromone = NULL,
+    food_grid = NULL,
+    ants = NULL,
+    food_locations = NULL,
 
     initialize = function(grid_size = 8, n_ants = 5, food_sources = 3,
                          pheromone_decay = 0.95, max_steps = 100,
@@ -436,8 +460,9 @@ AntColonyEnvironment <- R6::R6Class("AntColonyEnvironment",
       self$output_dir <- output_dir
 
       # Initialize environment
-      self$pheromone_grid <- private$initialize_grid()
-      self$food_grid <- private$initialize_grid()
+      self$home_pheromone <- matrix(0, grid_size, grid_size)
+      self$food_pheromone <- matrix(0, grid_size, grid_size)
+      self$food_grid <- matrix(0, grid_size, grid_size)
       self$ants <- list()
       self$food_locations <- list()
 
@@ -446,7 +471,7 @@ AntColonyEnvironment <- R6::R6Class("AntColonyEnvironment",
 
       # Place food in grid
       for (loc in self$food_locations) {
-        self$food_grid[[loc$y]][[loc$x]] <- 10.0
+        self$food_grid[loc$y, loc$x] <- 10.0
       }
 
       # Create ants
@@ -454,7 +479,7 @@ AntColonyEnvironment <- R6::R6Class("AntColonyEnvironment",
         pos <- private$get_random_position()
         agent <- ActiveInferenceAgent$new(
           n_states = 4, n_observations = 3, n_actions = 4,
-          uncertainty_weight = 0.2, output_dir = file.path(output_dir, "ants")
+          output_dir = file.path(output_dir, "ants", i)
         )
         ant <- list(
           id = i,
@@ -491,20 +516,15 @@ AntColonyEnvironment <- R6::R6Class("AntColonyEnvironment",
 
       return(list(
         steps = self$max_steps,
-        execution_time = execution_time,
-        convergence = private$check_convergence()
+        execution_time = execution_time
       ))
     },
 
     # Update environment for one step
     update_environment = function() {
       # Decay pheromones
-      for (y in 1:self$grid_size) {
-        for (x in 1:self$grid_size) {
-          self$pheromone_grid[[y]][[x]]$home <- self$pheromone_grid[[y]][[x]]$home * self$pheromone_decay
-          self$pheromone_grid[[y]][[x]]$food <- self$pheromone_grid[[y]][[x]]$food * self$pheromone_decay
-        }
-      }
+      self$home_pheromone <- self$home_pheromone * self$pheromone_decay
+      self$food_pheromone <- self$food_pheromone * self$pheromone_decay
 
       # Update ants
       for (i in 1:length(self$ants)) {
@@ -520,12 +540,13 @@ AntColonyEnvironment <- R6::R6Class("AntColonyEnvironment",
         new_position <- private$execute_action(ant$position, action)
 
         # Lay pheromone
-        self$lay_pheromone(ant, new_position)
+        private$lay_pheromone(ant, new_position)
 
         # Check for food
-        if (self$food_grid[[new_position$y]][[new_position$x]] > 0) {
+        if (self$food_grid[new_position$y, new_position$x] > 0) {
           ant$carrying_food <- TRUE
-          self$food_grid[[new_position$y]][[new_position$x]] <- self$food_grid[[new_position$y]][[new_position$x]] - 1
+          self$food_grid[new_position$y, new_position$x] <-
+            self$food_grid[new_position$y, new_position$x] - 1
           ant$energy <- min(100.0, ant$energy + 20.0)
         }
 
@@ -542,39 +563,17 @@ AntColonyEnvironment <- R6::R6Class("AntColonyEnvironment",
     save_results = function() {
       dir.create(self$output_dir, recursive = TRUE, showWarnings = FALSE)
 
-      # Save pheromone grid
-      pheromone_data <- matrix(0, self$grid_size * self$grid_size, 4)
-      colnames(pheromone_data) <- c("Y", "X", "HomePheromone", "FoodPheromone")
-
-      idx <- 1
-      for (y in 1:self$grid_size) {
-        for (x in 1:self$grid_size) {
-          pheromone_data[idx, ] <- c(y-1, x-1,
-                                    self$pheromone_grid[[y]][[x]]$home,
-                                    self$pheromone_grid[[y]][[x]]$food)
-          idx <- idx + 1
-        }
-      }
-
-      write.csv(pheromone_data, file.path(self$output_dir, "pheromone_grid.csv"),
-               row.names = FALSE)
-
-      # Save food grid
-      food_data <- matrix(0, nrow = sum(sapply(self$food_grid, function(row) sum(row > 0))), 3)
-      if (nrow(food_data) > 0) {
-        colnames(food_data) <- c("Y", "X", "FoodAmount")
-        idx <- 1
-        for (y in 1:self$grid_size) {
-          for (x in 1:self$grid_size) {
-            if (self$food_grid[[y]][[x]] > 0) {
-              food_data[idx, ] <- c(y-1, x-1, self$food_grid[[y]][[x]])
-              idx <- idx + 1
-            }
-          }
-        }
-        write.csv(food_data, file.path(self$output_dir, "food_grid.csv"),
-                 row.names = FALSE)
-      }
+      # Save the grids, one line per cell
+      cells <- expand.grid(X = 1:self$grid_size, Y = 1:self$grid_size)
+      index <- cbind(cells$Y, cells$X)
+      write.csv(
+        data.frame(Y = cells$Y, X = cells$X,
+                   HomePheromone = self$home_pheromone[index],
+                   FoodPheromone = self$food_pheromone[index]),
+        file.path(self$output_dir, "pheromone_grid.csv"), row.names = FALSE)
+      food <- data.frame(Y = cells$Y, X = cells$X, FoodAmount = self$food_grid[index])
+      write.csv(food[food$FoodAmount > 0, ], file.path(self$output_dir, "food_grid.csv"),
+                row.names = FALSE)
 
       # Save individual ant results
       for (ant in self$ants) {
@@ -601,19 +600,6 @@ AntColonyEnvironment <- R6::R6Class("AntColonyEnvironment",
   ),
 
   private = list(
-
-    # Initialize grid
-    initialize_grid = function() {
-      grid <- list()
-      for (y in 1:self$grid_size) {
-        row <- list()
-        for (x in 1:self$grid_size) {
-          row <- c(row, list(0.0))
-        }
-        grid <- c(grid, list(row))
-      }
-      return(grid)
-    },
 
     # Create food sources
     create_food_sources = function() {
@@ -649,11 +635,11 @@ AntColonyEnvironment <- R6::R6Class("AntColonyEnvironment",
           ny <- y + dy
 
           if (nx >= 1 && nx <= self$grid_size && ny >= 1 && ny <= self$grid_size) {
-            if (self$food_grid[[ny]][[nx]] > 0) {
+            if (self$food_grid[ny, nx] > 0) {
               food_nearby <- TRUE
             }
-            home_pheromone <- max(home_pheromone, self$pheromone_grid[[ny]][[nx]]$home)
-            food_pheromone <- max(food_pheromone, self$pheromone_grid[[ny]][[nx]]$food)
+            home_pheromone <- max(home_pheromone, self$home_pheromone[ny, nx])
+            food_pheromone <- max(food_pheromone, self$food_pheromone[ny, nx])
           }
         }
       }
@@ -691,30 +677,46 @@ AntColonyEnvironment <- R6::R6Class("AntColonyEnvironment",
       y <- position$y
 
       if (ant$carrying_food) {
-        self$pheromone_grid[[y]][[x]]$food <- min(1.0, self$pheromone_grid[[y]][[x]]$food + 0.1)
+        self$food_pheromone[y, x] <- min(1.0, self$food_pheromone[y, x] + 0.1)
       } else {
-        self$pheromone_grid[[y]][[x]]$home <- min(1.0, self$pheromone_grid[[y]][[x]]$home + 0.1)
+        self$home_pheromone[y, x] <- min(1.0, self$home_pheromone[y, x] + 0.1)
       }
     },
 
     # Get total pheromones
     get_total_pheromones = function() {
-      total <- 0.0
-      for (y in 1:self$grid_size) {
-        for (x in 1:self$grid_size) {
-          total <- total + self$pheromone_grid[[y]][[x]]$home + self$pheromone_grid[[y]][[x]]$food
-        }
-      }
-      return(total)
-    },
-
-    # Check convergence
-    check_convergence = function() {
-      # Simple convergence check - can be made more sophisticated
-      return(TRUE)  # Placeholder
+      return(sum(self$home_pheromone) + sum(self$food_pheromone))
     }
   )
 )
+
+#' Run the agent on the model of ../FREE_ENERGY.md
+run_reference_check <- function() {
+  transition <- function(stay) {
+    matrix <- diag(stay, 4)
+    for (state in 1:4) matrix[state, state %% 4 + 1] <- 1 - stay
+    matrix
+  }
+  agent <- ActiveInferenceAgent$new(n_states = 4, n_observations = 3, n_actions = 2)
+  agent$set_generative_model(
+    A = rbind(c(0.8, 0.1, 0.1, 0.3), c(0.1, 0.8, 0.1, 0.4), c(0.1, 0.1, 0.8, 0.3)),
+    B = list(transition(0.9), transition(0.1)),
+    C = c(0, 0.5, 0),
+    D = rep(0.25, 4)
+  )
+  format_list <- function(values) paste0("[", paste(sprintf("%.4f", values), collapse = ", "), "]")
+
+  cat("Reference check (see FREE_ENERGY.md):\n")
+  observations <- c(1, 2, 3, 1, 2)
+  for (cycle in seq_along(observations)) {
+    action <- agent$step(observations[cycle])
+    efe <- sapply(1:2, function(a) agent$calculate_efe(a)$expected)
+    cat(sprintf("Cycle %d: Observation=%d, VFE=%.4f, EFE=%s, Action=%d, Beliefs=%s\n",
+                cycle, observations[cycle], agent$calculate_vfe(), format_list(efe),
+                action, format_list(agent$current_beliefs)))
+  }
+  cat("\n")
+}
 
 #' Run single agent demo
 run_single_agent_demo <- function() {
@@ -726,7 +728,6 @@ run_single_agent_demo <- function() {
     n_states = 3,
     n_observations = 3,
     n_actions = 3,
-    uncertainty_weight = 0.1,
     output_dir = "output/single_agent"
   )
 
@@ -738,7 +739,7 @@ run_single_agent_demo <- function() {
   cat("  D vector:", length(agent$D_vector), "\n\n")
 
   # Run simulation steps
-  observations <- c(1, 0, 2, 1, 0, 2, 1, 0, 2, 1)
+  observations <- c(2, 1, 3, 2, 1, 3, 2, 1, 3, 2)
 
   for (i in 1:length(observations)) {
     obs <- observations[i]
@@ -752,7 +753,7 @@ run_single_agent_demo <- function() {
     cat("  Beliefs: [", paste(round(beliefs, 3), collapse = ", "), "]\n")
 
     fe <- agent$calculate_vfe()
-    cat("  Free Energy:", round(fe, 3), "\n\n")
+    cat("  Variational Free Energy:", round(fe, 3), "\n\n")
   }
 
   # Show statistics
@@ -803,6 +804,7 @@ run_ant_colony_demo <- function() {
 #' Main function
 main <- function() {
   args <- commandArgs(trailingOnly = TRUE)
+  run_reference_check()
 
   if (length(args) == 0) {
     cat("Usage: Rscript active_inference.R [single-agent|ant-colony|demo]\n")

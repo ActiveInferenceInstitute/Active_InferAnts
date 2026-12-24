@@ -1,28 +1,28 @@
-# Active Inference - Solidity Implementation
+# Active Inference in Solidity
 
-## Overview
+A discrete active inference agent as a smart contract, in signed fixed-point arithmetic
+with 18 decimals.
 
-Active Inference smart contract using Solidity's fixed-point arithmetic (WAD 1e18 precision) for on-chain belief updating and free energy minimization.
+## Files
 
-## Features
+- [`ActiveInference.sol`](ActiveInference.sol): the contract
+- [`run.js`](run.js): compiles the contract and runs it on an in-memory EVM
+- [`run.sh`](run.sh): builds and runs the port
 
-- Fixed-point Bayesian belief updating
-- On-chain free energy computation
-- EFE-based action selection
-- Event logging for off-chain monitoring
+## Free energy
 
-## Requirements
+Perception minimizes variational free energy and planning minimizes expected free
+energy, as defined in [FREE_ENERGY.md](../FREE_ENERGY.md). The demo runs the agent on the shared
+reference model and prints the same five lines as
+[`free_energy_reference.py`](../free_energy_reference.py).
 
-- Solidity compiler (solc 0.8+)
-- EVM-compatible network (Hardhat, Foundry, or Ethereum)
+## Running
 
-## Usage
+Needs Node.js 22 or later and npm, which installs the compiler and the EVM.
 
 ```bash
-./run.sh  # Compiles the contract
+./run.sh
 ```
-
-Deploy to a local testnet for interactive simulation.
 
 ## License
 

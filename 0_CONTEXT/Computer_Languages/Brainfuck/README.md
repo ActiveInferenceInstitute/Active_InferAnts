@@ -28,7 +28,7 @@ Cells 0-13: Cognitive processes
   0: Sensory input
   1: Prediction
   2: Action
-  3: Free energy
+  3: Free energy (a sum of bytes; see Free Energy below)
   4: Attention
   5: Memory
   6: Anticipation
@@ -45,7 +45,7 @@ Cells 0-13: Cognitive processes
 The main simulation loop implements:
 1. **Perception**: Sensory input processing with attention modulation
 2. **Prediction**: Forward model prediction with learning rate adaptation
-3. **Action Selection**: Free energy minimization for optimal action choice
+3. **Action Selection**: Prediction error, anticipation and exploration add up to the action
 4. **Memory Update**: Experience integration with model complexity consideration
 5. **Anticipation**: Future state prediction with goal-directed behavior
 
@@ -116,24 +116,17 @@ class SimulationConfig:
 - Information theory metrics
 - Summary statistics dashboards
 
-## Mathematical Foundations
+## Free Energy
 
-The implementation demonstrates:
+This port **does not compute the free energies** that the other ports share. Its cell
+called free energy holds a sum of bytes: prediction error, action and uncertainty. That is
+neither the variational free energy nor the expected free energy of
+[FREE_ENERGY.md](../FREE_ENERGY.md), which need probabilities and logarithms, and there is no
+generative model from which to compute them.
 
-### Free Energy Minimization
-```
-F = E_q[ln q(s) - ln p(o,s)]
-```
-
-### Belief Updating
-```
-q(s|o) ∝ p(o|s) * q(s)
-```
-
-### Expected Free Energy
-```
-G(π) = Σ_s q(s) * [ln q(s) - ln p(o|s,π)]
-```
+`run.sh` runs the program for a fixed number of commands, without plots. The plots
+(`visualization_enabled`) and `--analysis` have not been checked, and the plots are known
+to call methods that do not exist.
 
 ## Advanced Features
 

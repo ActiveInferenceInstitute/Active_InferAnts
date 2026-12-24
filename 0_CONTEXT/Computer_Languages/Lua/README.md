@@ -1,68 +1,27 @@
-# Active Inference Implementation in Lua
+# Active Inference in Lua
 
-This directory contains a Lua implementation using metatables and closures for a lightweight, embeddable Active Inference agent.
+A discrete active inference agent: exact belief updating, and a choice between two actions.
 
-## Overview
+## Files
 
-The Lua implementation provides:
-- Core Active Inference generative model (A, B, C, D matrices)
-- Bayesian belief updating via observation likelihood
-- Free energy calculation and policy selection
-- Simulation loop with configurable parameters
+- [`active_inference.lua`](active_inference.lua): the agent and the demo
+- [`run.sh`](run.sh): builds and runs the port
 
-## Core Components
+## Free energy
 
-- **`active_inference.lua`**: Main Active Inference agent implementation
-- **`run.sh`**: Build and execution script
+Perception minimizes variational free energy and planning minimizes expected free
+energy, as defined in [FREE_ENERGY.md](../FREE_ENERGY.md). The demo runs the agent on the shared
+reference model and prints the same five lines as
+[`free_energy_reference.py`](../free_energy_reference.py).
 
-## Key Features
+## Running
 
-- **Metatables for OOP-style agent definition**
-- **Closure-based belief updating**
-- **Minimal memory footprint for embedded use**
-
-## Architecture
-
-### Generative Model
-
-The implementation defines the standard Active Inference generative model:
-
-- **A matrix** (Likelihood): Maps hidden states to observations — P(o|s)
-- **B matrix** (Transition): State transition probabilities given actions — P(s'|s,a)
-- **C vector** (Preferences): Observation preferences driving goal-directed behavior
-- **D vector** (Prior): Prior beliefs over initial hidden states
-
-### Inference Loop
-
-1. **Observe**: Receive observation from environment
-2. **Update beliefs**: Bayesian posterior = likelihood × prior, normalized
-3. **Evaluate policies**: Calculate expected free energy for each action
-4. **Select action**: Choose policy minimizing expected free energy
-5. **Transition**: Environment updates state based on action
-
-## Dependencies
-
-- Lua 5.3+ or LuaJIT
-
-## Building and Running
+Needs Lua 5.3 or later.
 
 ```bash
-# Via run script
 ./run.sh
-
-# Manual build
-lua active_inference.lua
 ```
 
-## Configuration
+## License
 
-The implementation uses a standard 4-state, 3-observation, 2-action generative model:
-- **States**: 4 hidden states with uniform prior
-- **Observations**: 3 observation channels
-- **Actions**: 2 available actions
-
-## References
-
-1. **Friston, K. (2010)**: The free-energy principle: a unified brain theory?
-2. **Da Costa, L., et al. (2020)**: Active inference on discrete state-spaces
-3. **Parr, T., & Friston, K. (2019)**: Generalised free energy and active inference
+CC BY 4.0

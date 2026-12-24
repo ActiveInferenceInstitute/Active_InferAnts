@@ -1,172 +1,108 @@
 #!/usr/bin/env tclsh
 # Active Inference Implementation in Tcl
 #
-# Demonstrates belief updating, free energy minimization, and policy
-# selection using Tcl's dynamic typing and list operations.
+# Perception minimizes variational free energy and planning minimizes expected
+# free energy, as defined in ../FREE_ENERGY.md.
 
 package require Tcl 8.5
 
-# --- Vector Utilities ---
-proc make_uniform {n} {
-    set v {}
-    set val [expr {1.0 / $n}]
-    for {set i 0} {$i < $n} {incr i} { lappend v $val }
-    return $v
+# A is P(o|s), one row per observation. B gives, per action, the probability of
+# staying and of moving to the next state. C holds log preferences.
+proc create_agent {} {
+    set prior {0.25 0.25 0.25 0.25}
+    return [dict create beliefs $prior prior $prior \
+        A {{0.8 0.1 0.1 0.3} {0.1 0.8 0.1 0.4} {0.1 0.1 0.8 0.3}} \
+        B {{0.9 0.1} {0.1 0.9}} \
+        C {0.0 0.5 0.0}]
 }
 
-proc normalize {vec} {
-    set s 0.0
-    foreach x $vec { set s [expr {$s + $x}] }
-    if {$s < 1e-10} { return $vec }
-    set result {}
-    foreach x $vec { lappend result [expr {$x / $s}] }
-    return $result
+# Exact posterior q(s) proportional to P(o|s) p(s)
+proc update_beliefs {agentVar obs} {
+    upvar $agentVar agent
+    set joint {}
+    set total 0.0
+    foreach l [lindex [dict get $agent A] [expr {$obs - 1}]] p [dict get $agent prior] {
+        set v [expr {$l * $p}]
+        lappend joint $v
+        set total [expr {$total + $v}]
+    }
+    set beliefs {}
+    foreach v $joint { lappend beliefs [expr {$v / $total}] }
+    dict set agent beliefs $beliefs
 }
 
-proc vec_str {vec} {
+# Perception: F = E_q[ln q(s) - ln p(s) - ln P(o|s)]
+proc variational_free_energy {agent obs} {
+    set vfe 0.0
+    foreach q [dict get $agent beliefs] p [dict get $agent prior] \
+            l [lindex [dict get $agent A] [expr {$obs - 1}]] {
+        if {$q > 0} {
+            set vfe [expr {$vfe + $q * (log($q) - log($p) - log($l))}]
+        }
+    }
+    return $vfe
+}
+
+# q(s'|a)
+proc predict_beliefs {agent action} {
+    lassign [lindex [dict get $agent B] [expr {$action - 1}]] stay advance
+    set previous [lindex [dict get $agent beliefs] end]
+    set predicted {}
+    foreach q [dict get $agent beliefs] {
+        lappend predicted [expr {$stay * $q + $advance * $previous}]
+        set previous $q
+    }
+    return $predicted
+}
+
+# Planning: G(a) = KL[q(o|a) || p(o)] + E_q(s'|a)[H[P(o|s')]]
+proc expected_free_energy {agent action} {
+    set predicted [predict_beliefs $agent $action]
+    set norm 0.0
+    foreach c [dict get $agent C] { set norm [expr {$norm + exp($c)}] }
+    set risk 0.0
+    set ambiguity 0.0
+    foreach row [dict get $agent A] c [dict get $agent C] {
+        set q_o 0.0
+        foreach l $row p $predicted {
+            set q_o [expr {$q_o + $l * $p}]
+            set ambiguity [expr {$ambiguity - $p * $l * log($l)}]
+        }
+        set risk [expr {$risk + $q_o * (log($q_o) - ($c - log($norm)))}]
+    }
+    return [expr {$risk + $ambiguity}]
+}
+
+# One perception-action cycle: {VFE, EFE per action, action}. The predicted
+# beliefs become the next prior.
+proc step {agentVar obs} {
+    upvar $agentVar agent
+    update_beliefs agent $obs
+    set vfe [variational_free_energy $agent $obs]
+    set efe {}
+    set best 1
+    for {set action 1} {$action <= [llength [dict get $agent B]]} {incr action} {
+        lappend efe [expected_free_energy $agent $action]
+        if {[lindex $efe end] < [lindex $efe [expr {$best - 1}]]} { set best $action }
+    }
+    dict set agent prior [predict_beliefs $agent $best]
+    return [list $vfe $efe $best]
+}
+
+proc format_list {values} {
     set parts {}
-    foreach x $vec { lappend parts [format "%.3f" $x] }
+    foreach v $values { lappend parts [format "%.4f" $v] }
     return "\[[join $parts {, }]\]"
 }
 
-# --- Agent ---
-proc create_agent {n_states n_obs n_actions} {
-    set beliefs [make_uniform $n_states]
-    set prior [make_uniform $n_states]
-
-    # Preferences: prefer first obs
-    set C {}
-    for {set i 0} {$i < $n_obs} {incr i} {
-        if {$i == 0} { lappend C 1.0 } else { lappend C 0.2 }
-    }
-    set C [normalize $C]
-
-    # A matrix: list of lists (obs x states), diagonal bias
-    set A {}
-    for {set i 0} {$i < $n_obs} {incr i} {
-        set row {}
-        for {set j 0} {$j < $n_states} {incr j} {
-            if {$i == $j && $j < $n_obs} {
-                lappend row 0.8
-            } else {
-                lappend row [expr {1.0 / $n_obs}]
-            }
-        }
-        lappend A $row
-    }
-    # Normalize columns
-    for {set j 0} {$j < $n_states} {incr j} {
-        set s 0.0
-        for {set i 0} {$i < $n_obs} {incr i} {
-            set s [expr {$s + [lindex [lindex $A $i] $j]}]
-        }
-        for {set i 0} {$i < $n_obs} {incr i} {
-            set row [lindex $A $i]
-            lset row $j [expr {[lindex $row $j] / $s}]
-            lset A $i $row
-        }
-    }
-
-    return [dict create beliefs $beliefs prior $prior A $A C $C \
-        n_states $n_states n_obs $n_obs n_actions $n_actions precision 1.0]
-}
-
-proc update_beliefs {agentVar obs} {
-    upvar $agentVar agent
-    set beliefs [dict get $agent beliefs]
-    set A [dict get $agent A]
-    set n [dict get $agent n_states]
-
-    set new_beliefs {}
-    set total 0.0
-    for {set s 0} {$s < $n} {incr s} {
-        set v [expr {[lindex $beliefs $s] * [lindex [lindex $A $obs] $s]}]
-        lappend new_beliefs $v
-        set total [expr {$total + $v}]
-    }
-    if {$total > 1e-10} {
-        set normalized {}
-        foreach b $new_beliefs { lappend normalized [expr {$b / $total}] }
-        dict set agent beliefs $normalized
-    } else {
-        dict set agent beliefs [make_uniform $n]
-    }
-}
-
-proc calculate_free_energy {agent} {
-    set beliefs [dict get $agent beliefs]
-    set prior [dict get $agent prior]
-    set n [dict get $agent n_states]
-    set fe 0.0
-    for {set s 0} {$s < $n} {incr s} {
-        set b [lindex $beliefs $s]
-        set d [lindex $prior $s]
-        if {$b > 1e-10 && $d > 1e-10} {
-            set fe [expr {$fe + $b * log($b / $d)}]
-        }
-    }
-    return $fe
-}
-
-proc select_action {agent} {
-    set n_actions [dict get $agent n_actions]
-    set n_states [dict get $agent n_states]
-    set n_obs [dict get $agent n_obs]
-    set beliefs [dict get $agent beliefs]
-    set A [dict get $agent A]
-    set C [dict get $agent C]
-    set prec [dict get $agent precision]
-
-    set efe {}
-    for {set a 0} {$a < $n_actions} {incr a} {
-        set e 0.0
-        for {set s 0} {$s < $n_states} {incr s} {
-            set pred 0.0
-            for {set o 0} {$o < $n_obs} {incr o} {
-                set pred [expr {$pred + [lindex [lindex $A $o] $s] * [lindex $C $o]}]
-            }
-            set e [expr {$e + [lindex $beliefs $s] * (-$pred)}]
-        }
-        lappend efe $e
-    }
-    # Softmax
-    set max_e [lindex $efe 0]
-    foreach e $efe { if {$e > $max_e} { set max_e $e } }
-    set probs {}
-    set psum 0.0
-    foreach e $efe {
-        set p [expr {exp(-$prec * ($e - $max_e))}]
-        lappend probs $p
-        set psum [expr {$psum + $p}]
-    }
-    set probs_norm {}
-    foreach p $probs { lappend probs_norm [expr {$p / $psum}] }
-
-    set r [expr {rand()}]
-    set cum 0.0
-    for {set a 0} {$a < $n_actions} {incr a} {
-        set cum [expr {$cum + [lindex $probs_norm $a]}]
-        if {$r <= $cum} { return $a }
-    }
-    return [expr {$n_actions - 1}]
-}
-
 # --- Main ---
-puts "=== Active Inference in Tcl ==="
-puts "Belief Updating & Free Energy Minimization\n"
+puts "Tcl Active Inference Demo"
 
-set agent [create_agent 4 3 2]
-expr {srand(42)}
-
-puts "Initial beliefs: [vec_str [dict get $agent beliefs]]\n"
-
-for {set t 1} {$t <= 10} {incr t} {
-    set obs [expr {int(rand() * [dict get $agent n_obs])}]
-    update_beliefs agent $obs
-    set action [select_action $agent]
-    set fe [calculate_free_energy $agent]
-    puts [format "Step %2d | Obs: %d | Action: %d | FE: %6.4f | Beliefs: %s" \
-        $t $obs $action $fe [vec_str [dict get $agent beliefs]]]
+set agent [create_agent]
+set cycle 0
+foreach obs {1 2 3 1 2} {
+    incr cycle
+    lassign [step agent $obs] vfe efe action
+    puts [format "Cycle %d: Observation=%d, VFE=%.4f, EFE=%s, Action=%d, Beliefs=%s" \
+        $cycle $obs $vfe [format_list $efe] $action [format_list [dict get $agent beliefs]]]
 }
-
-puts "\n✅ Tcl Active Inference simulation complete"

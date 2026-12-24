@@ -20,18 +20,12 @@ echo "✅ Julia found: $(julia --version)"
 echo "🚀 Running Julia active inference simulation..."
 julia Julia_InferAnts.jl
 
-# Run RxInfer version if available
-if [ -f "RxInfer_Agent_Model.jl" ]; then
-    echo "🧠 Running RxInfer active inference simulation..."
+# The other experiments need packages, such as RxInfer, that are not installed here
+if [ "$1" = "--experiments" ]; then
+    echo "🧠 Running the RxInfer experiment..."
     julia RxInfer_Agent_Model.jl
-fi
-
-# Run Mountain Car integration if available
-if [ -d "SideCar/MC_AI" ]; then
-    echo "🏔️ Running Mountain Car reinforcement learning..."
-    if ! (cd SideCar/MC_AI && julia run.jl); then
-        echo "⚠️ Warning: Mountain Car simulation failed or not available"
-    fi
+    echo "🏔️ Running the Mountain Car experiment..."
+    (cd SideCar/MC_AI && julia run.jl)
 fi
 
 echo ""

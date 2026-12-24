@@ -1,8 +1,8 @@
 classdef ActiveInferenceAgent < handle
     % Active Inference Agent Implementation in MATLAB/Octave
     %
-    % This class implements the core active inference algorithm using
-    % MATLAB's matrix operations and statistical capabilities.
+    % Perception minimizes variational free energy and planning minimizes
+    % expected free energy, as defined in ../FREE_ENERGY.md.
 
     properties
         % Agent dimensions
@@ -13,11 +13,14 @@ classdef ActiveInferenceAgent < handle
         % Generative model matrices
         A_matrix        % Likelihood P(o|s) - observation model
         B_matrix        % Transition P(s'|s,a) - state transitions
-        C_vector        % Preferences P(o) - observation preferences
+        C_vector        % Log preferences over observations, up to a constant
         D_vector        % Prior P(s) - initial state beliefs
 
         % Current beliefs and parameters
         beliefs         % Current belief state P(s|o)
+        prior           % Prior p(s) used by the latest belief update
+        next_prior      % Prior for the next belief update
+        last_observation % Observation of the latest belief update
         precision       % Precision parameter for inference
         learning_rate   % Learning rate for model updates
 
@@ -57,7 +60,7 @@ classdef ActiveInferenceAgent < handle
             obj = obj.initializeGenerativeModel();
 
             % Initialize beliefs to prior
-            obj.beliefs = obj.D_vector;
+            obj.resetBeliefs();
 
             % Initialize history
             obj.belief_history = {};
@@ -67,6 +70,26 @@ classdef ActiveInferenceAgent < handle
 
             % Store initial state
             obj.belief_history{1} = obj.beliefs;
+        end
+
+        function obj = setGenerativeModel(obj, A, B, C, D)
+            % Replace the generative model, A(o, s), B(s_next, s, a), C(o) and
+            % D(s), and return to its prior
+
+            obj.A_matrix = A;
+            obj.B_matrix = B;
+            obj.C_vector = C(:);
+            obj.D_vector = D(:);
+            obj.resetBeliefs();
+        end
+
+        function obj = resetBeliefs(obj)
+            % Start again from the prior over the first state
+
+            obj.beliefs = obj.D_vector;
+            obj.prior = obj.D_vector;
+            obj.next_prior = obj.D_vector;
+            obj.last_observation = [];
         end
 
         function obj = initializeGenerativeModel(obj)
@@ -103,13 +126,13 @@ classdef ActiveInferenceAgent < handle
                 end
             end
 
-            % C_vector: Observation preferences
+            % C_vector: Log preferences, higher is preferred
             obj.C_vector = zeros(obj.n_observations, 1);
             for o = 1:obj.n_observations
                 if o == 1
-                    obj.C_vector(o) = 0.0;  % Lower energy for preferred observation
+                    obj.C_vector(o) = 0.5;
                 else
-                    obj.C_vector(o) = 0.5;  % Higher energy for others
+                    obj.C_vector(o) = 0.0;
                 end
             end
 
@@ -125,13 +148,18 @@ classdef ActiveInferenceAgent < handle
             likelihood = obj.A_matrix(observation, :)';
 
             % Compute posterior: P(s|o) ∝ P(o|s) * P(s)
-            posterior = likelihood .* obj.beliefs;
+            posterior = likelihood .* obj.next_prior;
 
             % Normalize
             total = sum(posterior);
-            if total > 0
-                obj.beliefs = posterior / total;
+            if total <= 0
+                error('The model gives this observation no probability');
             end
+            obj.prior = obj.next_prior;
+            obj.beliefs = posterior / total;
+            % Unless an action is taken, the next observation is about the same state.
+            obj.next_prior = obj.beliefs;
+            obj.last_observation = observation;
 
             % Store in history
             obj.belief_history{end+1} = obj.beliefs;
@@ -145,11 +173,8 @@ classdef ActiveInferenceAgent < handle
             best_action = 1;
 
             for a = 1:obj.n_actions
-                % Predict beliefs after action
-                predicted_beliefs = obj.predictBeliefs(a);
-
                 % Calculate expected free energy
-                efe = obj.calculateExpectedFreeEnergy(predicted_beliefs);
+                efe = obj.calculateExpectedFreeEnergy(a);
 
                 if efe < min_efe
                     min_efe = efe;
@@ -177,35 +202,37 @@ classdef ActiveInferenceAgent < handle
             end
         end
 
-        function efe = calculateExpectedFreeEnergy(obj, predicted_beliefs)
-            % Calculate expected free energy for predicted beliefs
+        function efe = calculateExpectedFreeEnergy(obj, action)
+            % Planning: G(a) = KL[q(o|a) || p(o)] + E_q(s'|a)[H[P(o|s')]],
+            % that is risk + ambiguity
 
-            efe = 0;
+            predicted_beliefs = obj.predictBeliefs(action);
+            log_preferences = obj.C_vector - log(sum(exp(obj.C_vector)));
 
-            for s = 1:obj.n_states
-                if predicted_beliefs(s) > 0
-                    % KL divergence between predicted beliefs and prior
-                    efe = efe + predicted_beliefs(s) * log(predicted_beliefs(s) / obj.D_vector(s));
-                end
-            end
+            q_o = obj.A_matrix * predicted_beliefs;
+            seen = q_o > 0;
+            risk = sum(q_o(seen) .* (log(q_o(seen)) - log_preferences(seen)));
 
-            % Weight by precision
-            efe = efe * obj.precision;
+            surprise = zeros(size(obj.A_matrix));
+            possible = obj.A_matrix > 0;
+            surprise(possible) = -obj.A_matrix(possible) .* log(obj.A_matrix(possible));
+            ambiguity = sum(surprise * predicted_beliefs);
+
+            efe = risk + ambiguity;
         end
 
-        function fe = calculateFreeEnergy(obj)
-            % Calculate current variational free energy
+        function fe = calculateVariationalFreeEnergy(obj)
+            % Perception: F = E_q[ln q(s) - ln p(s) - ln P(o|s)] for the latest
+            % observation
 
-            fe = 0;
-
-            for s = 1:obj.n_states
-                if obj.beliefs(s) > 0
-                    fe = fe + obj.beliefs(s) * log(obj.beliefs(s) / obj.D_vector(s));
-                end
+            if isempty(obj.last_observation)
+                error('Variational free energy needs an observation');
             end
 
-            % Store in history
-            obj.free_energy_history(end+1) = fe;
+            likelihood = obj.A_matrix(obj.last_observation, :)';
+            held = obj.beliefs > 0;
+            fe = sum(obj.beliefs(held) .* (log(obj.beliefs(held)) ...
+                - log(obj.prior(held)) - log(likelihood(held))));
         end
 
         function [obj, action] = step(obj, observation)
@@ -218,7 +245,10 @@ classdef ActiveInferenceAgent < handle
             action = obj.selectAction();
 
             % Calculate free energy
-            obj.calculateFreeEnergy();
+            obj.free_energy_history(end+1) = obj.calculateVariationalFreeEnergy();
+
+            % The predicted beliefs become the next prior
+            obj.next_prior = obj.predictBeliefs(action);
         end
 
         function obj = learn(obj, observation, action, next_observation)
@@ -226,14 +256,13 @@ classdef ActiveInferenceAgent < handle
 
             % Update A_matrix (observation likelihood)
             learning_rate = obj.learning_rate;
-            obs_row = obj.A_matrix(observation, :);
 
             % Simple learning: reinforce the observed state
             [~, max_state] = max(obj.beliefs);
             obj.A_matrix(observation, max_state) = obj.A_matrix(observation, max_state) + learning_rate;
 
-            % Renormalize row
-            obj.A_matrix(observation, :) = obj.A_matrix(observation, :) / sum(obj.A_matrix(observation, :));
+            % Renormalize P(o|s) over the observations of that state
+            obj.A_matrix(:, max_state) = obj.A_matrix(:, max_state) / sum(obj.A_matrix(:, max_state));
         end
 
         function entropy = calculateBeliefEntropy(obj)

@@ -6,6 +6,7 @@ Source subdirectory for the TypeScript — type-safe JavaScript implementation i
 
 - 📄 `AGENTS.md`
 - 📄 `ant-colony-demo.ts`
+- 📄 `reference-check.ts`
 
 ## Related
 

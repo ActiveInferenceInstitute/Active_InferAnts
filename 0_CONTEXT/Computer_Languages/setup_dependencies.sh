@@ -33,7 +33,7 @@ LANGUAGES=(
     "C|gcc|gcc|GNU C Compiler"
     "Rust|rustup|rustc|Install then run: rustup-init"
     "Golang|go|go|Go programming language"
-    "Haskell|haskell-stack|stack|Haskell Tool Stack"
+    "Haskell|ghc|ghc|Glasgow Haskell Compiler"
     "Clojure|leiningen|lein|Clojure build tool"
     "Elixir|elixir|elixir|Elixir (installs Erlang automatically)"
     "Erlang|erlang|erl|Erlang/OTP"
@@ -73,7 +73,7 @@ LANGUAGES=(
     "PowerShell|powershell|pwsh|PowerShell Core"
     "Scheme|chibi-scheme|chibi-scheme|Chibi-Scheme (R7RS)"
     "COBOL|gnucobol|cobc|GnuCOBOL compiler"
-    "Solidity|solidity|solc|Solidity compiler"
+    "Solidity|node|npm|Node.js, which installs the compiler"
     "Tcl|tcl-tk|tclsh|Tcl/Tk"
 )
 
@@ -100,13 +100,13 @@ do_check() {
         IFS='|' read -r name brew_pkg cmd note <<< "$entry"
         if check_command "$cmd"; then
             echo -e "  ${GREEN}✅${NC} ${name}: $(command -v "$cmd")"
-            ((available++))
+            available=$((available + 1))
         elif [[ "$brew_pkg" == "SKIP" ]]; then
             echo -e "  ${YELLOW}⚠️${NC}  ${name}: ${note}"
-            ((skipped++))
+            skipped=$((skipped + 1))
         else
             echo -e "  ${RED}❌${NC} ${name}: missing '${cmd}' — brew install ${brew_pkg}"
-            ((missing++))
+            missing=$((missing + 1))
         fi
     done
 
@@ -158,12 +158,12 @@ do_install() {
     for entry in "${LANGUAGES[@]}"; do
         IFS='|' read -r name brew_pkg cmd note <<< "$entry"
         if check_command "$cmd"; then
-            ((already++))
+            already=$((already + 1))
             continue
         fi
         if [[ "$brew_pkg" == "SKIP" ]]; then
             echo -e "  ${YELLOW}⚠️${NC}  ${name}: ${note}"
-            ((skipped++))
+            skipped=$((skipped + 1))
             continue
         fi
         # Avoid duplicates (e.g., dotnet-sdk listed twice for C# and F#)

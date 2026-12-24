@@ -49,57 +49,33 @@ def test_go_port_runs_both_programs(tmp_path):
 
 
 def test_shell_port_completes(tmp_path):
-    result = run_port(tmp_path, "Shell", "bash", "bc")
+    result = run_port(tmp_path, "Shell", "bash", "awk")
     assert result.returncode == 0, result.stderr
     assert result.stderr == ""
-    assert result.stdout.count("Selected Action: ") == 15
+    assert result.stdout.count("Selected action: ") == 5
     assert "completed successfully" in result.stdout
 
 
-def test_shell_port_refuses_inconsistent_configuration(tmp_path):
+@pytest.mark.parametrize(
+    ("setting", "value", "message"),
+    [
+        ("INITIAL_BELIEFS", "0.5 0.5", "2 beliefs"),
+        ("INITIAL_BELIEFS", "0.5 0.5 0.5 0.5", "the prior sums to 2"),
+        ("OBSERVATIONS", "1 2 4", "observation 4"),
+    ],
+)
+def test_shell_port_refuses_inconsistent_configuration(
+    tmp_path, setting, value, message
+):
+    if shutil.which("awk") is None:
+        pytest.skip("awk is not installed")
     port = tmp_path / "Shell"
     shutil.copytree(LANGUAGES / "Shell", port)
-    config = port / "config.sh"
-    source = config.read_text()
-    assert source.count('"0.5 0.5"') == 1
-    config.write_text(source.replace('"0.5 0.5"', '"0.25 0.25 0.25 0.25"'))
-    if shutil.which("bc") is None:
-        pytest.skip("bc is not installed")
+    with (port / "config.sh").open("a") as config:
+        config.write(f'export CONFIG_{setting}="{value}"\n')
     result = subprocess.run(
         ["bash", "run.sh"], cwd=port, capture_output=True, text=True, timeout=300
     )
     assert result.returncode != 0
-    assert "4 beliefs" in result.stderr
+    assert message in result.stderr
     assert "completed successfully" not in result.stdout
-
-
-def test_shell_port_normalizes_beliefs_with_a_consistent_configuration(tmp_path):
-    port = tmp_path / "Shell"
-    shutil.copytree(LANGUAGES / "Shell", port)
-    script = port / "Active_Shellference.sh"
-    source = script.read_text()
-    assert source.count("run_simulation || exit 1") == 1
-    script.write_text(source.replace("run_simulation || exit 1", ""))
-    if shutil.which("bc") is None:
-        pytest.skip("bc is not installed")
-    result = subprocess.run(
-        [
-            "bash",
-            "-c",
-            "source ./Active_Shellference.sh; initialize_simulation;"
-            "read -ra b <<< ${simulation[beliefs]}; read -ra p <<< ${simulation[preferences]};"
-            "read -ra t <<< ${simulation[transition_probs]}; update_beliefs b p t;"
-            "run_simulation",
-        ],
-        cwd=port,
-        capture_output=True,
-        text=True,
-        timeout=300,
-    )
-    assert result.returncode == 0, result.stderr
-    assert result.stderr == ""
-    first, _, rest = result.stdout.partition("\n")
-    # Predicted beliefs (0.7, 0.3) times preferences (0.7, 0.3), normalized.
-    assert list(map(float, first.split())) == pytest.approx([0.49 / 0.58, 0.09 / 0.58])
-    assert rest.count("Selected Action: ") == 15
-    assert "Simulation completed" in rest

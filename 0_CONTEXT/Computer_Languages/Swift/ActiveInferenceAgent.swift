@@ -3,16 +3,16 @@ import Foundation
 /**
  * Active Inference Implementation in Swift
  *
- * This implementation demonstrates the Active Inference framework using Swift's
- * modern language features, type safety, and performance optimizations.
+ * Perception minimizes variational free energy and planning minimizes expected
+ * free energy, as defined in ../FREE_ENERGY.md.
  */
 
 // MARK: - Core Data Structures
 
 struct GenerativeModel {
-    let aMatrix: [[Double]]  // Likelihood P(o|s)
-    let bMatrix: [[[Double]]] // Transition P(s'|s,a)
-    let cVector: [Double]    // Preferences P(o)
+    let aMatrix: [[Double]]  // Likelihood P(o|s), indexed [observation][state]
+    let bMatrix: [[[Double]]] // Transition P(s'|s,a), indexed [action][state][next state]
+    let cVector: [Double]    // Log preferences over observations, up to a constant
     let dVector: [Double]    // Prior beliefs P(s)
 
     init(aMatrix: [[Double]], bMatrix: [[[Double]]], cVector: [Double], dVector: [Double]) {
@@ -24,12 +24,12 @@ struct GenerativeModel {
 }
 
 struct AgentState {
-    var beliefs: [Double]
+    var beliefs: [[Double]]
     var observations: [Int]
     var actions: [Int]
     var freeEnergy: [Double]
 
-    init(beliefs: [Double] = [], observations: [Int] = [], actions: [Int] = [], freeEnergy: [Double] = []) {
+    init(beliefs: [[Double]] = [], observations: [Int] = [], actions: [Int] = [], freeEnergy: [Double] = []) {
         self.beliefs = beliefs
         self.observations = observations
         self.actions = actions
@@ -68,12 +68,17 @@ class ActiveInferenceAgent {
     private let config: AgentConfig
     private let generativeModel: GenerativeModel
     private var currentBeliefs: [Double]
+    private var prior: [Double]      // Prior used by the latest belief update
+    private var nextPrior: [Double]  // Prior for the next belief update
+    private var lastObservation: Int?
     private var history: AgentState
 
-    init(config: AgentConfig = AgentConfig()) {
+    init(config: AgentConfig = AgentConfig(), model: GenerativeModel? = nil) {
         self.config = config
-        self.generativeModel = Self.initializeGenerativeModel(config: config)
+        self.generativeModel = model ?? Self.initializeGenerativeModel(config: config)
         self.currentBeliefs = generativeModel.dVector
+        self.prior = generativeModel.dVector
+        self.nextPrior = generativeModel.dVector
         self.history = AgentState(beliefs: [generativeModel.dVector])
     }
 
@@ -91,11 +96,9 @@ class ActiveInferenceAgent {
             }
         }
 
-        // Normalize A-matrix rows
-        let normalizedAMatrix = aMatrix.map { row in
-            let sum = row.reduce(0, +)
-            return sum > 0 ? row.map { $0 / sum } : row
-        }
+        // Normalize P(o|s) over the observations of each state
+        let stateSums = (0..<config.nStates).map { s in aMatrix.reduce(0.0) { $0 + $1[s] } }
+        let normalizedAMatrix = aMatrix.map { row in zip(row, stateSums).map { $0 / $1 } }
 
         // B-matrix: State transitions P(s'|s,a)
         let bMatrix = (0..<config.nActions).map { a in
@@ -120,7 +123,7 @@ class ActiveInferenceAgent {
             }
         }
 
-        // C-vector: Observation preferences
+        // C-vector: Log preferences, higher is preferred
         let cVector = (0..<config.nObservations).map { o -> Double in
             o < config.nObservations / 2 ? 1.0 : 0.1
         }
@@ -139,6 +142,7 @@ class ActiveInferenceAgent {
     // MARK: - Core Active Inference Methods
 
     /// Update beliefs based on observation using Bayesian inference
+    @discardableResult
     func updateBeliefs(observation: Int) -> [Double] {
         precondition(observation >= 0 && observation < config.nObservations,
                     "Invalid observation: \(observation)")
@@ -147,11 +151,16 @@ class ActiveInferenceAgent {
         let likelihood = generativeModel.aMatrix[observation]
 
         // Bayesian update: posterior ∝ likelihood × prior
-        let posterior = zip(likelihood, currentBeliefs).map { $0 * $1 }
+        let posterior = zip(likelihood, nextPrior).map { $0 * $1 }
 
         // Normalize
         let sum = posterior.reduce(0, +)
-        currentBeliefs = sum > 0 ? posterior.map { $0 / sum } : posterior
+        precondition(sum > 0, "The model gives this observation no probability")
+        prior = nextPrior
+        currentBeliefs = posterior.map { $0 / sum }
+        // Unless an action is taken, the next observation is about the same state.
+        nextPrior = currentBeliefs
+        lastObservation = observation
 
         // Update history
         history.beliefs.append(currentBeliefs)
@@ -159,21 +168,17 @@ class ActiveInferenceAgent {
         return currentBeliefs
     }
 
-    /// Calculate expected free energy for an action
+    /// Calculate expected free energy, which planning minimizes:
+    /// G(a) = KL[q(o|a) || p(o)] + E_q(s'|a)[H[P(o|s')]]
+    ///      = -(pragmatic value + epistemic value)
     func calculateExpectedFreeEnergy(action: Int) -> Double {
         precondition(action >= 0 && action < config.nActions, "Invalid action: \(action)")
 
         // Predict next beliefs
         let predictedBeliefs = predictBeliefs(action: action)
 
-        // Calculate pragmatic value (surprise about preferred observations)
-        let pragmaticValue = calculatePragmaticValue(predictedBeliefs: predictedBeliefs)
-
-        // Calculate epistemic value (information gain)
-        let epistemicValue = calculateEpistemicValue(predictedBeliefs: predictedBeliefs)
-
-        // Expected free energy
-        return pragmaticValue - config.precision * epistemicValue
+        return -(calculatePragmaticValue(predictedBeliefs: predictedBeliefs)
+            + calculateEpistemicValue(predictedBeliefs: predictedBeliefs))
     }
 
     /// Select action by minimizing expected free energy
@@ -192,12 +197,13 @@ class ActiveInferenceAgent {
         // Update beliefs
         updateBeliefs(observation: observation)
 
-        // Calculate free energy
+        // Calculate variational free energy
         let fe = calculateVariationalFreeEnergy()
         history.freeEnergy.append(fe)
 
         // Select action
         let action = selectAction()
+        nextPrior = predictBeliefs(action: action)  // The state after the action
         history.actions.append(action)
         history.observations.append(observation)
 
@@ -216,70 +222,49 @@ class ActiveInferenceAgent {
         }
     }
 
-    /// Calculate pragmatic value (expected surprise about preferred observations)
+    /// Probability of each observation under predicted beliefs
+    private func predictObservations(predictedBeliefs: [Double]) -> [Double] {
+        return generativeModel.aMatrix.map { row in
+            zip(row, predictedBeliefs).reduce(0.0) { $0 + $1.0 * $1.1 }
+        }
+    }
+
+    /// Calculate pragmatic value: the expected log preference E_q(o|a)[ln p(o)]
     private func calculatePragmaticValue(predictedBeliefs: [Double]) -> Double {
-        var pragmaticValue = 0.0
-
-        for state in 0..<config.nStates {
-            if predictedBeliefs[state] > 0 {
-                for obs in 0..<config.nObservations {
-                    let obsProb = generativeModel.aMatrix[obs][state]
-                    let preference = generativeModel.cVector[obs]
-                    pragmaticValue += predictedBeliefs[state] * obsProb * preference
-                }
-            }
-        }
-
-        return pragmaticValue
+        let logNorm = log(generativeModel.cVector.reduce(0.0) { $0 + exp($1) })
+        return zip(predictObservations(predictedBeliefs: predictedBeliefs), generativeModel.cVector)
+            .reduce(0.0) { $0 + $1.0 * ($1.1 - logNorm) }
     }
 
-    /// Calculate epistemic value (information gain)
+    /// Calculate epistemic value: the expected information gain about the state,
+    /// H[q(o|a)] - E_q(s'|a)[H[P(o|s')]]
     private func calculateEpistemicValue(predictedBeliefs: [Double]) -> Double {
-        return calculateEntropy(beliefs: predictedBeliefs)
-    }
-
-    /// Calculate variational free energy
-    func calculateVariationalFreeEnergy() -> Double {
-        let expectedLikelihood = calculateExpectedLikelihood()
-        let entropy = calculateEntropy(beliefs: currentBeliefs)
-        return -expectedLikelihood - entropy
-    }
-
-    /// Calculate expected likelihood
-    private func calculateExpectedLikelihood() -> Double {
-        var expectedLikelihood = 0.0
-
-        for obs in 0..<config.nObservations {
-            let likelihood = generativeModel.aMatrix[obs]
-            let expectedObsProb = zip(likelihood, currentBeliefs).map { $0 * $1 }.reduce(0, +)
-
-            if expectedObsProb > 0 {
-                expectedLikelihood += expectedObsProb * log(expectedObsProb)
-            }
+        var ambiguity = 0.0
+        for state in 0..<config.nStates {
+            let likelihood = generativeModel.aMatrix.map { $0[state] }
+            ambiguity += predictedBeliefs[state] * calculateEntropy(beliefs: likelihood)
         }
+        return calculateEntropy(beliefs: predictObservations(predictedBeliefs: predictedBeliefs))
+            - ambiguity
+    }
 
-        return expectedLikelihood
+    /// Calculate variational free energy, which perception minimizes, for the latest
+    /// observation: F = E_q[ln q(s) - ln p(s) - ln P(o|s)]
+    func calculateVariationalFreeEnergy() -> Double {
+        guard let observation = lastObservation else {
+            preconditionFailure("Variational free energy needs an observation")
+        }
+        let likelihood = generativeModel.aMatrix[observation]
+        var freeEnergy = 0.0
+        for (s, q) in currentBeliefs.enumerated() where q > 0 {
+            freeEnergy += q * (log(q) - log(prior[s]) - log(likelihood[s]))
+        }
+        return freeEnergy
     }
 
     /// Calculate entropy of belief distribution
     private func calculateEntropy(beliefs: [Double]) -> Double {
-        return -beliefs.filter { $0 > 0 }.reduce(0.0) { $0 - $1 * log($1) }
-    }
-
-    // MARK: - Learning
-
-    /// Learn from experience (simplified)
-    func learn(observation: Int, action: Int, nextObservation: Int) {
-        // Simple learning: reinforce the most likely state
-        guard let maxState = currentBeliefs.enumerated().max(by: { $0.element < $1.element })?.offset else {
-            return
-        }
-
-        // Update A-matrix (observation likelihood)
-        let currentProb = generativeModel.aMatrix[observation][maxState]
-        let newProb = currentProb + config.learningRate
-        // Note: In a full implementation, you'd create a new GenerativeModel
-        // For simplicity, we're not updating the immutable model here
+        return beliefs.filter { $0 > 0 }.reduce(0.0) { $0 - $1 * log($1) }
     }
 
     // MARK: - Public Interface
@@ -328,6 +313,39 @@ class ActiveInferenceAgent {
 // MARK: - Demonstration
 
 struct ActiveInferenceDemo {
+    /// Run the agent on the model of ../FREE_ENERGY.md. Observations and actions are
+    /// printed counting from 1.
+    static func runReferenceCheck() {
+        let transitions = [0.9, 0.1].map { (stay: Double) -> [[Double]] in
+            (0..<4).map { s -> [Double] in
+                (0..<4).map { sNext -> Double in
+                    if sNext == s { return stay }
+                    return sNext == (s + 1) % 4 ? 1 - stay : 0
+                }
+            }
+        }
+        let model = GenerativeModel(
+            aMatrix: [[0.8, 0.1, 0.1, 0.3], [0.1, 0.8, 0.1, 0.4], [0.1, 0.1, 0.8, 0.3]],
+            bMatrix: transitions,
+            cVector: [0, 0.5, 0],
+            dVector: [0.25, 0.25, 0.25, 0.25]
+        )
+        let agent = ActiveInferenceAgent(config: AgentConfig(), model: model)
+        func number(_ value: Double) -> String { String(format: "%.4f", value) }
+        func list(_ values: [Double]) -> String {
+            "[" + values.map(number).joined(separator: ", ") + "]"
+        }
+
+        print("Reference check (see FREE_ENERGY.md):")
+        for (i, observation) in [1, 2, 3, 1, 2].enumerated() {
+            let (action, vfe) = agent.step(observation: observation - 1)
+            let efe = (0..<2).map { agent.calculateExpectedFreeEnergy(action: $0) }
+            print("Cycle \(i + 1): Observation=\(observation), VFE=\(number(vfe)), "
+                + "EFE=\(list(efe)), Action=\(action + 1), Beliefs=\(list(agent.getBeliefs()))")
+        }
+        print()
+    }
+
     static func run() {
         print("🧠 Active Inference Swift Implementation")
         print("=======================================")
@@ -417,5 +435,6 @@ struct ActiveInferenceDemo {
 // MARK: - Main Execution
 
 // Run demo if this file is executed directly
+ActiveInferenceDemo.runReferenceCheck()
 ActiveInferenceDemo.run()
 ActiveInferenceDemo.runMultiAgentDemo()

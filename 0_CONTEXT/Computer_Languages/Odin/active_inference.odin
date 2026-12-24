@@ -1,255 +1,140 @@
 // Active Inference Implementation in Odin
+//
+// Perception minimizes variational free energy and planning minimizes expected
+// free energy, as defined in ../FREE_ENERGY.md.
 
 package main
 
 import "core:fmt"
 import "core:math"
-import "core:math/rand"
-import "core:slice"
 
-// Simple matrix operations (since Odin doesn't have built-in matrix library)
-Matrix :: struct {
-    data: []f64,
-    rows: int,
-    cols: int,
-}
+NUM_STATES :: 4
+NUM_OBSERVATIONS :: 3
+NUM_ACTIONS :: 2
 
-matrix_create :: proc(rows, cols: int, allocator := context.allocator) -> Matrix {
-    return Matrix{
-        data = make([]f64, rows * cols, allocator),
-        rows = rows,
-        cols = cols,
-    }
-}
+Beliefs :: [NUM_STATES]f64
 
-matrix_get :: proc(m: Matrix, row, col: int) -> f64 {
-    return m.data[row * m.cols + col]
-}
-
-matrix_set :: proc(m: Matrix, row, col: int, value: f64) {
-    m.data[row * m.cols + col] = value
-}
-
-matrix_row :: proc(m: Matrix, row: int, allocator := context.allocator) -> []f64 {
-    result := make([]f64, m.cols, allocator)
-    for col in 0..<m.cols {
-        result[col] = matrix_get(m, row, col)
-    }
-    return result
-}
-
-matrix_normalize_row :: proc(m: ^Matrix, row: int) {
-    start_idx := row * m.cols
-    end_idx := start_idx + m.cols
-
-    // Calculate sum
-    sum: f64 = 0.0
-    for i in start_idx..<end_idx {
-        sum += m.data[i]
-    }
-
-    // Normalize if sum > 0
-    if sum > 0.0 {
-        for i in start_idx..<end_idx {
-            m.data[i] /= sum
-        }
-    }
-}
-
-// Active Inference Agent
 Active_Inference_Agent :: struct {
-    beliefs: []f64,
-    a_matrix: Matrix,  // Likelihood P(o|s)
-    b_matrices: []Matrix, // Transition P(s'|s,a) for each action
-    c_vector: []f64,   // Preferences P(o)
-    d_vector: []f64,   // Prior beliefs P(s)
-    precision: f64,
-    learning_rate: f64,
-    n_states: int,
-    n_observations: int,
-    n_actions: int,
+    beliefs:  Beliefs,
+    prior:    Beliefs,
+    // P(o|s), one row per observation
+    a_matrix: [NUM_OBSERVATIONS][NUM_STATES]f64,
+    // Per action: probability of staying, and of moving to the next state
+    b_matrix: [NUM_ACTIONS][2]f64,
+    // Log preferences over observations
+    c_vector: [NUM_OBSERVATIONS]f64,
 }
 
-create_agent :: proc(n_states, n_observations, n_actions: int, allocator := context.allocator) -> Active_Inference_Agent {
-    agent := Active_Inference_Agent{
-        beliefs = make([]f64, n_states, allocator),
-        a_matrix = matrix_create(n_observations, n_states, allocator),
-        b_matrices = make([]Matrix, n_actions, allocator),
-        c_vector = make([]f64, n_observations, allocator),
-        d_vector = make([]f64, n_states, allocator),
-        precision = 1.0,
-        learning_rate = 0.1,
-        n_states = n_states,
-        n_observations = n_observations,
-        n_actions = n_actions,
-    }
-
-    // Initialize B matrices
-    for &b_matrix in agent.b_matrices {
-        b_matrix = matrix_create(n_states, n_states, allocator)
-    }
-
-    initialize_generative_model(&agent)
-    initialize_beliefs(&agent)
-
-    return agent
-}
-
-initialize_generative_model :: proc(agent: ^Active_Inference_Agent) {
-    // Initialize A matrix (observation likelihood)
-    for obs in 0..<agent.n_observations {
-        for state in 0..<agent.n_states {
-            // Diagonal structure with noise
-            is_diagonal := obs == state % agent.n_observations
-            base_prob: f64 = is_diagonal ? 0.7 : 0.1
-            noise := (rand.float64() - 0.5) * 0.2
-            prob := math.max(0.0, math.min(1.0, base_prob + noise))
-            matrix_set(agent.a_matrix, obs, state, prob)
-        }
-        matrix_normalize_row(&agent.a_matrix, obs)
-    }
-
-    // Initialize B matrices (state transitions)
-    for action in 0..<agent.n_actions {
-        for from_state in 0..<agent.n_states {
-            for to_state in 0..<agent.n_states {
-                prob: f64
-                if action == 0 {
-                    // Stay action
-                    prob = to_state == from_state ? 0.8 : 0.05
-                } else if action == 1 {
-                    // Move action
-                    prob = to_state == (from_state + 1) % agent.n_states ? 0.7 : 0.05
-                } else {
-                    // Random action
-                    prob = 1.0 / f64(agent.n_states)
-                }
-                matrix_set(agent.b_matrices[action], from_state, to_state, prob)
-            }
-            matrix_normalize_row(&agent.b_matrices[action], from_state)
-        }
-    }
-
-    // Initialize C vector (preferences)
-    for obs in 0..<agent.n_observations {
-        agent.c_vector[obs] = obs < agent.n_observations / 2 ? 1.0 : 0.1
-    }
-
-    // Initialize D vector (prior beliefs)
-    for state in 0..<agent.n_states {
-        agent.d_vector[state] = 1.0 / f64(agent.n_states)
+create_agent :: proc() -> Active_Inference_Agent {
+    return Active_Inference_Agent{
+        beliefs = {0.25, 0.25, 0.25, 0.25},
+        prior = {0.25, 0.25, 0.25, 0.25},
+        a_matrix = {
+            {0.8, 0.1, 0.1, 0.3},
+            {0.1, 0.8, 0.1, 0.4},
+            {0.1, 0.1, 0.8, 0.3},
+        },
+        b_matrix = {
+            {0.9, 0.1},
+            {0.1, 0.9},
+        },
+        c_vector = {0.0, 0.5, 0.0},
     }
 }
 
-initialize_beliefs :: proc(agent: ^Active_Inference_Agent) {
-    for i in 0..<agent.n_states {
-        agent.beliefs[i] = agent.d_vector[i]
-    }
-}
-
-normalize_vector :: proc(vector: []f64) {
-    sum: f64 = 0.0
-    for val in vector {
-        sum += val
-    }
-
-    if sum > 0.0 {
-        for &val in vector {
-            val /= sum
-        }
-    }
-}
-
+// Exact posterior q(s) proportional to P(o|s) p(s)
 update_beliefs :: proc(agent: ^Active_Inference_Agent, observation: int) {
-    likelihood := matrix_row(agent.a_matrix, observation)
-
-    // Bayesian update: posterior = prior * likelihood
-    for i in 0..<len(agent.beliefs) {
-        agent.beliefs[i] *= likelihood[i]
+    total: f64 = 0.0
+    for s in 0..<NUM_STATES {
+        agent.beliefs[s] = agent.a_matrix[observation - 1][s] * agent.prior[s]
+        total += agent.beliefs[s]
     }
-
-    // Normalize
-    normalize_vector(agent.beliefs)
-
-    delete(likelihood)
+    for s in 0..<NUM_STATES {
+        agent.beliefs[s] /= total
+    }
 }
 
-calculate_expected_free_energy :: proc(agent: Active_Inference_Agent, action: int) -> f64 {
-    // Simplified EFE calculation using entropy
-    efe: f64 = 0.0
-    for belief in agent.beliefs {
-        if belief > 0.0 {
-            efe -= belief * math.ln(belief)
+// Perception: F = E_q[ln q(s) - ln p(s) - ln P(o|s)]
+calculate_variational_free_energy :: proc(agent: ^Active_Inference_Agent, observation: int) -> f64 {
+    vfe: f64 = 0.0
+    for s in 0..<NUM_STATES {
+        q := agent.beliefs[s]
+        if q > 0.0 {
+            vfe += q * (math.ln(q) - math.ln(agent.prior[s]) - math.ln(agent.a_matrix[observation - 1][s]))
         }
     }
-    return efe
+    return vfe
 }
 
-select_action :: proc(agent: Active_Inference_Agent) -> int {
-    min_efe := math.F64_MAX
-    best_action := 0
-
-    for action in 0..<agent.n_actions {
-        efe := calculate_expected_free_energy(agent, action)
-        if efe < min_efe {
-            min_efe = efe
-            best_action = action
-        }
+// q(s'|a)
+predict_beliefs :: proc(agent: ^Active_Inference_Agent, action: int) -> Beliefs {
+    stay := agent.b_matrix[action - 1][0]
+    advance := agent.b_matrix[action - 1][1]
+    predicted: Beliefs
+    for s in 0..<NUM_STATES {
+        previous := agent.beliefs[(s + NUM_STATES - 1) % NUM_STATES]
+        predicted[s] = stay * agent.beliefs[s] + advance * previous
     }
-
-    return best_action
+    return predicted
 }
 
-step :: proc(agent: ^Active_Inference_Agent, observation: int) -> int {
+// Planning: G(a) = KL[q(o|a) || p(o)] + E_q(s'|a)[H[P(o|s')]]
+calculate_expected_free_energy :: proc(agent: ^Active_Inference_Agent, action: int) -> f64 {
+    predicted := predict_beliefs(agent, action)
+    norm: f64 = 0.0
+    for c in agent.c_vector {
+        norm += math.exp(c)
+    }
+    risk: f64 = 0.0
+    ambiguity: f64 = 0.0
+    for o in 0..<NUM_OBSERVATIONS {
+        q_o: f64 = 0.0
+        for s in 0..<NUM_STATES {
+            likelihood := agent.a_matrix[o][s]
+            q_o += likelihood * predicted[s]
+            ambiguity -= predicted[s] * likelihood * math.ln(likelihood)
+        }
+        risk += q_o * (math.ln(q_o) - (agent.c_vector[o] - math.ln(norm)))
+    }
+    return risk + ambiguity
+}
+
+// One perception-action cycle; the predicted beliefs become the next prior.
+step :: proc(agent: ^Active_Inference_Agent, observation: int) -> (vfe: f64, efe: [NUM_ACTIONS]f64, action: int) {
     update_beliefs(agent, observation)
-    return select_action(agent^)
+    vfe = calculate_variational_free_energy(agent, observation)
+    action = 1
+    for a in 1..=NUM_ACTIONS {
+        efe[a - 1] = calculate_expected_free_energy(agent, a)
+        if efe[a - 1] < efe[action - 1] {
+            action = a
+        }
+    }
+    agent.prior = predict_beliefs(agent, action)
+    return
 }
 
-print_beliefs :: proc(agent: Active_Inference_Agent) {
-    fmt.print("Beliefs: [")
-    for i in 0..<len(agent.beliefs) {
-        fmt.printf("%.3f", agent.beliefs[i])
-        if i < len(agent.beliefs) - 1 {
+print_list :: proc(values: []f64) {
+    fmt.print("[")
+    for value, i in values {
+        if i > 0 {
             fmt.print(", ")
         }
+        fmt.printf("%.4f", value)
     }
-    fmt.println("]")
-}
-
-run_simulation :: proc() {
-    fmt.println("🧠 Odin Language Active Inference Demo")
-    fmt.println("======================================")
-
-    // Create agent
-    agent := create_agent(4, 3, 2)
-
-    // Show initial beliefs
-    fmt.print("Initial ")
-    print_beliefs(agent)
-
-    // Run perception-action cycles
-    for cycle in 0..<10 {
-        // Simulate observation
-        observation := rand.int_max(agent.n_observations)
-
-        fmt.printf("\nStep %d:\n", cycle + 1)
-        fmt.printf("  Observation: %d\n", observation)
-
-        // Execute perception-action cycle
-        action := step(&agent, observation)
-        fmt.printf("  Action: %d\n", action)
-
-        fmt.print("  ")
-        print_beliefs(agent)
-
-        // Calculate and show free energy
-        free_energy := calculate_expected_free_energy(agent, action)
-        fmt.printf("  Free Energy: %.3f\n", free_energy)
-    }
-
-    fmt.println("\n✅ Odin simulation completed successfully!")
+    fmt.print("]")
 }
 
 main :: proc() {
-    run_simulation()
+    fmt.println("Odin Active Inference Demo")
+    agent := create_agent()
+    observations := [?]int{1, 2, 3, 1, 2}
+    for observation, i in observations {
+        vfe, efe, action := step(&agent, observation)
+        fmt.printf("Cycle %d: Observation=%d, VFE=%.4f, EFE=", i + 1, observation, vfe)
+        print_list(efe[:])
+        fmt.printf(", Action=%d, Beliefs=", action)
+        print_list(agent.beliefs[:])
+        fmt.println()
+    }
 }

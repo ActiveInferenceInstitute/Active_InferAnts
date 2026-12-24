@@ -11,7 +11,6 @@ export class ConfigManager {
             nActions: 2,
             precision: 1.0,
             learningRate: 0.1,
-            uncertaintyWeight: 0.1,
 
             // Advanced parameters
             maxIterations: 1000,

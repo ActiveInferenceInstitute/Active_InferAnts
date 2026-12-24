@@ -1,21 +1,22 @@
-# Active Inference - Common Lisp Implementation
+# Active Inference in Common Lisp
 
-## Overview
+A discrete active inference agent: exact belief updating, and a choice between two actions.
 
-Active Inference implementation in Common Lisp, using structs, closures, and symbolic computation for belief updating and free energy minimization.
+## Files
 
-## Features
+- [`active_inference.lisp`](active_inference.lisp): the agent and the demo
+- [`run.sh`](run.sh): builds and runs the port
 
-- Bayesian belief updating
-- KL divergence free energy
-- Softmax policy selection
-- CLOS-style structs
+## Free energy
 
-## Requirements
+Perception minimizes variational free energy and planning minimizes expected free
+energy, as defined in [FREE_ENERGY.md](../FREE_ENERGY.md). The demo runs the agent on the shared
+reference model and prints the same five lines as
+[`free_energy_reference.py`](../free_energy_reference.py).
 
-- SBCL, CLISP, or ECL
+## Running
 
-## Usage
+Needs SBCL. `run.sh` also accepts CLISP and ECL, which have not been checked.
 
 ```bash
 ./run.sh

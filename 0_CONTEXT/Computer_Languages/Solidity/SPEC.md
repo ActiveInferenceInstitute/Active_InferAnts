@@ -12,6 +12,9 @@ Solidity — blockchain compiled implementation
 - 📄 `ActiveInference.sol`
 - 📄 `README.md`
 - 📄 `SKILL.md`
+- 📄 `package.json`
+- 📄 `package-lock.json`
+- 📄 `run.js`
 - 📄 `run.sh`
 
 ## Interfaces
