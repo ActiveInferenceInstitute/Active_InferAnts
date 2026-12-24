@@ -26,7 +26,7 @@ UV_GATE_VERSION="0.13.6"
 
 check_uv_version() {
     local have
-    have="$(command -v uv >/dev/null 2>&1 && uv --version 2>/dev/null | awk '{print $2}')"
+    have="$(command -v uv >/dev/null 2>&1 && uv --version 2>/dev/null | awk '{print $2}')" || true
     if [ -z "$have" ]; then
         echo "gate requires uv ${UV_GATE_VERSION}, found none on PATH" >&2
         echo "install it from https://docs.astral.sh/uv/ and retry" >&2

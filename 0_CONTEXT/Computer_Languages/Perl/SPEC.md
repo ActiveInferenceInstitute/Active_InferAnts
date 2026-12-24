@@ -10,6 +10,7 @@ Perl — text processing and scripting implementation
 
 - 📄 `AGENTS.md`
 - 📄 `Perl_Agent.pl`
+- 📄 `Perl_FreeEnergy.pl`
 - 📄 `README.md`
 - 📄 `SKILL.md`
 - 📄 `run.sh`

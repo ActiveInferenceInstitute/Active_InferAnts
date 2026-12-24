@@ -1,11 +1,4 @@
-using System;
-using System.IO;
-using System.Linq;
-using System.Threading.Tasks;
-using MathNet.Numerics.LinearAlgebra;
-using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.DependencyInjection;
-using Newtonsoft.Json;
+using System.Text.Json;
 
 namespace ActiveInference;
 
@@ -17,10 +10,6 @@ public record AgentConfig
     public int NStates { get; init; } = 3;
     public int NObservations { get; init; } = 3;
     public int NActions { get; init; } = 3;
-    public double LearningRate { get; init; } = 0.1;
-    public double UncertaintyWeight { get; init; } = 0.1;
-    public double Precision { get; init; } = 1.0;
-    public bool EnableLogging { get; init; } = false;
     public string OutputDirectory { get; init; } = "output";
 
     public void Validate()
@@ -28,333 +17,199 @@ public record AgentConfig
         if (NStates <= 0) throw new ArgumentException("Number of states must be positive");
         if (NObservations <= 0) throw new ArgumentException("Number of observations must be positive");
         if (NActions <= 0) throw new ArgumentException("Number of actions must be positive");
-        if (LearningRate <= 0 || LearningRate > 1) throw new ArgumentException("Learning rate must be in (0, 1]");
-        if (UncertaintyWeight < 0) throw new ArgumentException("Uncertainty weight must be non-negative");
-        if (Precision <= 0) throw new ArgumentException("Precision must be positive");
     }
 }
 
 /// <summary>
-/// Free energy components
+/// Generative model of a discrete agent
 /// </summary>
-public record FreeEnergy
-{
-    public double Variational { get; init; }
-    public double Expected { get; init; }
-    public double Pragmatic { get; init; }
-    public double Epistemic { get; init; }
+/// <param name="A">P(o|s), indexed [observation, state]</param>
+/// <param name="B">P(s'|s,a), indexed [action][state, next state]</param>
+/// <param name="C">Log preferences over observations, up to a constant</param>
+/// <param name="D">Prior over the first state</param>
+public record GenerativeModel(double[,] A, double[][,] B, double[] C, double[] D);
 
-    public static FreeEnergy Zero => new FreeEnergy
-    {
-        Variational = 0.0,
-        Expected = 0.0,
-        Pragmatic = 0.0,
-        Epistemic = 0.0
-    };
-}
+/// <summary>
+/// Expected free energy of an action: Expected = -(Pragmatic + Epistemic)
+/// </summary>
+public record ExpectedFreeEnergy(double Expected, double Pragmatic, double Epistemic);
 
 /// <summary>
 /// Agent statistics for analysis
 /// </summary>
-public record AgentStatistics
-{
-    public int TotalSteps { get; init; }
-    public double AverageFreeEnergy { get; init; }
-    public double[] ActionDistribution { get; init; } = Array.Empty<double>();
-    public double[] FinalBeliefs { get; init; } = Array.Empty<double>();
-    public DateTime Timestamp { get; init; } = DateTime.UtcNow;
-}
+public record AgentStatistics(
+    int TotalSteps, double AverageFreeEnergy, double[] ActionDistribution, double[] FinalBeliefs);
 
 /// <summary>
 /// Custom exception for Active Inference operations
 /// </summary>
-public class ActiveInferenceException : Exception
-{
-    public ActiveInferenceException(string message) : base(message) { }
-    public ActiveInferenceException(string message, Exception inner) : base(message, inner) { }
-}
+public class ActiveInferenceException(string message) : Exception(message);
 
 /// <summary>
-/// Active Inference Agent implementation
+/// Active Inference Agent. Perception minimizes variational free energy and planning
+/// minimizes expected free energy, as defined in ../FREE_ENERGY.md.
 /// </summary>
 public class ActiveInferenceAgent
 {
-    private readonly ILogger<ActiveInferenceAgent> _logger;
+    private static readonly JsonSerializerOptions Indented = new() { WriteIndented = true };
+
     private readonly AgentConfig _config;
-    private readonly Matrix<double> _A; // Likelihood matrix p(o|s)
-    private readonly Matrix<double>[] _B; // Transition matrices p(s'|s,a)
-    private readonly Vector<double> _C; // Preferences p(o)
-    private readonly Vector<double> _D; // Prior beliefs p(s)
+    private readonly GenerativeModel _model;
 
-    private Vector<double> _currentBeliefs;
-    private readonly List<Vector<double>> _beliefHistory = new();
-    private readonly List<int> _actionHistory = new();
-    private readonly List<int> _observationHistory = new();
-    private readonly List<double> _freeEnergyHistory = new();
-    private readonly List<DateTime> _timestampHistory = new();
+    private double[] _beliefs;
+    private double[] _prior;      // prior used by the latest belief update
+    private double[] _nextPrior;  // prior for the next belief update
+    private int? _lastObservation;
 
-    public ActiveInferenceAgent(AgentConfig config, ILogger<ActiveInferenceAgent> logger)
+    private readonly List<double[]> _beliefHistory = [];
+    private readonly List<int> _actionHistory = [];
+    private readonly List<int> _observationHistory = [];
+    private readonly List<double> _freeEnergyHistory = [];
+
+    public ActiveInferenceAgent(AgentConfig config, GenerativeModel? model = null)
     {
+        config.Validate();
         _config = config;
-        _config.Validate();
-        _logger = logger;
-
-        _A = InitializeLikelihoodMatrix();
-        _B = InitializeTransitionMatrices();
-        _C = InitializePreferenceVector();
-        _D = InitializePriorVector();
-
-        _currentBeliefs = _D.Clone();
-
-        _logger.LogInformation("Active Inference Agent initialized with {NStates} states, {NObservations} observations, {NActions} actions",
-            _config.NStates, _config.NObservations, _config.NActions);
+        _model = model ?? DefaultModel(config);
+        _beliefs = _prior = _nextPrior = _model.D;
     }
 
+    public double[] Beliefs => (double[])_beliefs.Clone();
+
     /// <summary>
-    /// Initialize likelihood matrix A (p(o|s))
+    /// A noisy diagonal likelihood, and actions that move left, move right or explore
     /// </summary>
-    private Matrix<double> InitializeLikelihoodMatrix()
+    private static GenerativeModel DefaultModel(AgentConfig config)
     {
-        var matrix = Matrix<double>.Build.Dense(_config.NObservations, _config.NStates);
         var random = new Random(42); // For reproducible results
+        int states = config.NStates, observations = config.NObservations;
 
-        for (int obs = 0; obs < _config.NObservations; obs++)
+        var a = new double[observations, states];
+        for (int s = 0; s < states; s++)
         {
-            var row = Vector<double>.Build.Dense(_config.NStates);
-
-            for (int state = 0; state < _config.NStates; state++)
-            {
-                // Diagonal structure with noise
-                var isDiagonal = obs == state % _config.NObservations;
-                var baseProb = isDiagonal ? 0.7 : 0.1;
-                var noise = (random.NextDouble() - 0.5) * 0.2;
-                row[state] = Math.Max(0.0, Math.Min(1.0, baseProb + noise));
-            }
-
-            // Normalize row
-            row = row / row.Sum();
-            matrix.SetRow(obs, row);
+            var column = new double[observations];
+            for (int o = 0; o < observations; o++)
+                column[o] = (o == s % observations ? 0.7 : 0.1) + (random.NextDouble() - 0.5) * 0.1;
+            for (int o = 0; o < observations; o++)
+                a[o, s] = column[o] / column.Sum();
         }
 
-        return matrix;
-    }
-
-    /// <summary>
-    /// Initialize transition matrices B (p(s'|s,a))
-    /// </summary>
-    private Matrix<double>[] InitializeTransitionMatrices()
-    {
-        var matrices = new Matrix<double>[_config.NActions];
-        var random = new Random(42);
-
-        for (int action = 0; action < _config.NActions; action++)
+        var b = new double[config.NActions][,];
+        for (int action = 0; action < config.NActions; action++)
         {
-            var matrix = Matrix<double>.Build.Dense(_config.NStates, _config.NStates);
-
-            for (int fromState = 0; fromState < _config.NStates; fromState++)
+            b[action] = new double[states, states];
+            for (int s = 0; s < states; s++)
             {
-                var row = Vector<double>.Build.Dense(_config.NStates, 0.1);
-
-                // Action-specific transition patterns
-                switch (action)
-                {
-                    case 0: // Stay/move left
-                        row[fromState] = 0.6; // Stay
-                        if (fromState > 0)
-                            row[fromState - 1] = 0.3; // Move left
-                        break;
-                    case 1: // Move right
-                        if (fromState < _config.NStates - 1)
-                            row[fromState + 1] = 0.6; // Move right
-                        else
-                            row[fromState] = 0.6; // Stay if at boundary
-                        break;
-                    default: // Random exploration
-                        row = Vector<double>.Build.Dense(_config.NStates, 1.0 / _config.NStates);
-                        break;
-                }
-
-                // Normalize row
-                row = row / row.Sum();
-                matrix.SetRow(fromState, row);
+                var row = Enumerable.Repeat(0.1, states).ToArray();
+                if (action == 0) row[Math.Max(0, s - 1)] = 0.6;
+                else if (action == 1) row[Math.Min(states - 1, s + 1)] = 0.6;
+                for (int next = 0; next < states; next++)
+                    b[action][s, next] = row[next] / row.Sum();
             }
-
-            matrices[action] = matrix;
         }
 
-        return matrices;
+        // Prefer the first observation, such as food
+        var c = new double[observations];
+        c[0] = 1.0;
+        return new GenerativeModel(a, b, c, Enumerable.Repeat(1.0 / states, states).ToArray());
     }
 
     /// <summary>
-    /// Initialize preference vector C (p(o))
+    /// Update beliefs to the exact posterior: q(s) = P(s|o) ∝ P(o|s) p(s)
     /// </summary>
-    private Vector<double> InitializePreferenceVector()
+    public double[] UpdateBeliefs(int observation)
     {
-        var vector = Vector<double>.Build.Dense(_config.NObservations);
+        if (observation < 0 || observation >= _config.NObservations)
+            throw new ActiveInferenceException($"Invalid observation index: {observation}");
 
-        for (int obs = 0; obs < _config.NObservations; obs++)
-        {
-            // Prefer certain observations (e.g., food, safety)
-            vector[obs] = obs < _config.NObservations / 2 ? 1.0 : 0.1;
-        }
+        var joint = _nextPrior.Select((p, s) => _model.A[observation, s] * p).ToArray();
+        var evidence = joint.Sum();
+        if (evidence <= 0.0)
+            throw new ActiveInferenceException("The model gives this observation no probability");
 
-        return vector;
+        _prior = _nextPrior;
+        _beliefs = joint.Select(p => p / evidence).ToArray();
+        // Unless an action is taken, the next observation is about the same state.
+        _nextPrior = _beliefs;
+        _lastObservation = observation;
+        _beliefHistory.Add(_beliefs);
+        return Beliefs;
     }
 
     /// <summary>
-    /// Initialize prior belief vector D (p(s))
-    /// </summary>
-    private Vector<double> InitializePriorVector()
-    {
-        return Vector<double>.Build.Dense(_config.NStates, 1.0 / _config.NStates);
-    }
-
-    /// <summary>
-    /// Update beliefs given an observation
-    /// </summary>
-    public async Task<Vector<double>> UpdateBeliefsAsync(int observation)
-    {
-        return await Task.Run(() =>
-        {
-            if (observation < 0 || observation >= _config.NObservations)
-                throw new ActiveInferenceException($"Invalid observation index: {observation}");
-
-            try
-            {
-                // Get likelihood for this observation
-                var likelihood = _A.Row(observation);
-
-                // Bayesian update: posterior = prior * likelihood
-                var posterior = _currentBeliefs.PointwiseMultiply(likelihood);
-
-                // Normalize
-                var sum = posterior.Sum();
-                if (sum == 0.0)
-                    throw new ActiveInferenceException("Invalid likelihood - posterior sums to zero");
-
-                _currentBeliefs = posterior / sum;
-
-                // Record in history
-                _beliefHistory.Add(_currentBeliefs.Clone());
-                _timestampHistory.Add(DateTime.UtcNow);
-
-                if (_config.EnableLogging)
-                    _logger.LogInformation("Beliefs updated for observation {Observation}", observation);
-
-                return _currentBeliefs.Clone();
-            }
-            catch (Exception ex)
-            {
-                throw new ActiveInferenceException($"Failed to update beliefs: {ex.Message}", ex);
-            }
-        });
-    }
-
-    /// <summary>
-    /// Calculate variational free energy
+    /// Perception: F = E_q[ln q(s) - ln p(s) - ln P(o|s)] for the latest observation
     /// </summary>
     public double CalculateVariationalFreeEnergy()
     {
-        var expectedLikelihood = CalculateExpectedLikelihood();
-        var entropy = CalculateEntropy(_currentBeliefs);
+        if (_lastObservation is not int observation)
+            throw new ActiveInferenceException("Variational free energy needs an observation");
 
-        return -expectedLikelihood - entropy;
+        return _beliefs
+            .Select((q, s) => q > 0.0
+                ? q * (Math.Log(q) - Math.Log(_prior[s]) - Math.Log(_model.A[observation, s]))
+                : 0.0)
+            .Sum();
     }
 
     /// <summary>
-    /// Calculate expected free energy for an action
+    /// Predict beliefs after an action: q(s'|a)
     /// </summary>
-    public FreeEnergy CalculateExpectedFreeEnergy(int action)
+    public double[] PredictBeliefs(int action)
     {
         if (action < 0 || action >= _config.NActions)
             throw new ActiveInferenceException($"Invalid action index: {action}");
 
-        try
-        {
-            // Predict next beliefs
-            var predictedBeliefs = PredictBeliefs(action);
-
-            // Calculate pragmatic value (surprise about preferred observations)
-            var pragmaticValue = CalculatePragmaticValue(predictedBeliefs);
-
-            // Calculate epistemic value (information gain)
-            var epistemicValue = CalculateEpistemicValue(predictedBeliefs);
-
-            // Total EFE
-            var expectedFE = pragmaticValue - _config.UncertaintyWeight * epistemicValue;
-
-            return new FreeEnergy
-            {
-                Variational = CalculateVariationalFreeEnergy(),
-                Expected = expectedFE,
-                Pragmatic = pragmaticValue,
-                Epistemic = epistemicValue
-            };
-        }
-        catch (Exception ex)
-        {
-            throw new ActiveInferenceException($"Failed to calculate expected free energy: {ex.Message}", ex);
-        }
+        return Enumerable.Range(0, _config.NStates)
+            .Select(next => _beliefs.Select((q, s) => q * _model.B[action][s, next]).Sum())
+            .ToArray();
     }
 
     /// <summary>
-    /// Select the best action by minimizing expected free energy
+    /// Planning: G(a) = KL[q(o|a) || p(o)] + E_q(s'|a)[H[P(o|s')]]
+    ///                = -(pragmatic value + epistemic value)
     /// </summary>
-    public async Task<int> SelectActionAsync()
+    public ExpectedFreeEnergy CalculateExpectedFreeEnergy(int action)
     {
-        return await Task.Run(() =>
-        {
-            try
-            {
-                var efes = new FreeEnergy[_config.NActions];
+        var predicted = PredictBeliefs(action);
+        var observed = Enumerable.Range(0, _config.NObservations)
+            .Select(o => predicted.Select((q, s) => _model.A[o, s] * q).Sum())
+            .ToArray();
 
-                // Calculate EFE for each action
-                for (int action = 0; action < _config.NActions; action++)
-                {
-                    efes[action] = CalculateExpectedFreeEnergy(action);
-                }
+        // Expected log preference, E_q(o|a)[ln p(o)]
+        var logNorm = Math.Log(_model.C.Sum(Math.Exp));
+        var pragmatic = observed.Select((q, o) => q * (_model.C[o] - logNorm)).Sum();
 
-                // Select action with minimum expected free energy
-                var bestAction = 0;
-                var minEFE = efes[0].Expected;
+        // Expected information gain about the state, H[q(o|a)] - E_q(s'|a)[H[P(o|s')]]
+        var ambiguity = predicted
+            .Select((q, s) => q * Entropy(
+                Enumerable.Range(0, _config.NObservations).Select(o => _model.A[o, s])))
+            .Sum();
+        var epistemic = Entropy(observed) - ambiguity;
 
-                for (int action = 1; action < _config.NActions; action++)
-                {
-                    if (efes[action].Expected < minEFE)
-                    {
-                        minEFE = efes[action].Expected;
-                        bestAction = action;
-                    }
-                }
-
-                if (_config.EnableLogging)
-                    _logger.LogInformation("Action {Action} selected with EFE {EFE}", bestAction, minEFE);
-
-                return bestAction;
-            }
-            catch (Exception ex)
-            {
-                throw new ActiveInferenceException($"Failed to select action: {ex.Message}", ex);
-            }
-        });
+        return new ExpectedFreeEnergy(-(pragmatic + epistemic), pragmatic, epistemic);
     }
 
+    private static double Entropy(IEnumerable<double> probabilities) =>
+        -probabilities.Where(p => p > 0.0).Sum(p => p * Math.Log(p));
+
     /// <summary>
-    /// Execute one step of the perception-action loop
+    /// Select the action with the least expected free energy
     /// </summary>
-    public async Task<int> StepAsync(int observation)
+    public int SelectAction() =>
+        Enumerable.Range(0, _config.NActions).MinBy(a => CalculateExpectedFreeEnergy(a).Expected);
+
+    /// <summary>
+    /// Execute one perception-action cycle; the predicted beliefs become the next prior
+    /// </summary>
+    public int Step(int observation)
     {
-        // Update beliefs based on observation
-        await UpdateBeliefsAsync(observation);
+        UpdateBeliefs(observation);
+        _freeEnergyHistory.Add(CalculateVariationalFreeEnergy());
 
-        // Calculate free energy
-        var fe = CalculateVariationalFreeEnergy();
-        _freeEnergyHistory.Add(fe);
-
-        // Select and return action
-        var action = await SelectActionAsync();
-        RecordHistory(action, observation);
-
+        var action = SelectAction();
+        _nextPrior = PredictBeliefs(action);
+        _actionHistory.Add(action);
+        _observationHistory.Add(observation);
         return action;
     }
 
@@ -363,159 +218,41 @@ public class ActiveInferenceAgent
     /// </summary>
     public AgentStatistics GetStatistics()
     {
-        var actionCounts = new double[_config.NActions];
-        if (_actionHistory.Count > 0)
-        {
-            foreach (var action in _actionHistory)
-            {
-                if (action >= 0 && action < _config.NActions)
-                    actionCounts[action]++;
-            }
-
-            // Convert to frequencies
-            for (int i = 0; i < _config.NActions; i++)
-                actionCounts[i] /= _actionHistory.Count;
-        }
-
-        return new AgentStatistics
-        {
-            TotalSteps = _actionHistory.Count,
-            AverageFreeEnergy = _freeEnergyHistory.Count > 0
-                ? _freeEnergyHistory.Average()
-                : 0.0,
-            ActionDistribution = actionCounts,
-            FinalBeliefs = _currentBeliefs.ToArray(),
-            Timestamp = DateTime.UtcNow
-        };
+        var steps = _actionHistory.Count;
+        return new AgentStatistics(
+            steps,
+            steps > 0 ? _freeEnergyHistory.Average() : 0.0,
+            Enumerable.Range(0, _config.NActions)
+                .Select(a => steps > 0 ? (double)_actionHistory.Count(x => x == a) / steps : 0.0)
+                .ToArray(),
+            Beliefs);
     }
 
     /// <summary>
     /// Save results to output directory
     /// </summary>
-    public async Task SaveResultsAsync()
+    public void SaveResults()
     {
-        await Task.Run(() =>
-        {
-            try
-            {
-                Directory.CreateDirectory(_config.OutputDirectory);
+        Directory.CreateDirectory(_config.OutputDirectory);
+        string At(string name) => Path.Combine(_config.OutputDirectory, name);
 
-                // Save statistics
-                var statistics = GetStatistics();
-                var jsonPath = Path.Combine(_config.OutputDirectory, "statistics.json");
-                File.WriteAllText(jsonPath, JsonConvert.SerializeObject(statistics, Formatting.Indented));
-
-                // Save belief history
-                var beliefHistoryPath = Path.Combine(_config.OutputDirectory, "belief_history.csv");
-                using (var writer = new StreamWriter(beliefHistoryPath))
-                {
-                    writer.WriteLine("Step,State0,State1,State2"); // Assuming 3 states
-                    for (int i = 0; i < _beliefHistory.Count; i++)
-                    {
-                        var beliefs = _beliefHistory[i];
-                        writer.Write($"{i}");
-                        for (int j = 0; j < beliefs.Count; j++)
-                        {
-                            writer.Write($",{beliefs[j]:F4}");
-                        }
-                        writer.WriteLine();
-                    }
-                }
-
-                // Save action history
-                var actionHistoryPath = Path.Combine(_config.OutputDirectory, "action_history.csv");
-                File.WriteAllLines(actionHistoryPath,
-                    _actionHistory.Select((action, i) => $"{i},{action}"));
-
-                // Save configuration
-                var configPath = Path.Combine(_config.OutputDirectory, "config.json");
-                File.WriteAllText(configPath, JsonConvert.SerializeObject(_config, Formatting.Indented));
-
-                if (_config.EnableLogging)
-                    _logger.LogInformation("Results saved to {OutputDirectory}", _config.OutputDirectory);
-            }
-            catch (Exception ex)
-            {
-                throw new ActiveInferenceException($"Failed to save results: {ex.Message}", ex);
-            }
-        });
+        File.WriteAllText(At("config.json"), JsonSerializer.Serialize(_config, Indented));
+        File.WriteAllText(At("statistics.json"), JsonSerializer.Serialize(GetStatistics(), Indented));
+        File.WriteAllLines(At("belief_history.csv"),
+            _beliefHistory
+                .Select((q, i) => $"{i},{string.Join(",", q.Select(p => p.ToString("F4")))}")
+                .Prepend("Step," + string.Join(",", Enumerable.Range(0, _config.NStates).Select(s => $"State{s}"))));
+        File.WriteAllLines(At("action_history.csv"),
+            _actionHistory
+                .Select((action, i) => $"{i},{action},{_observationHistory[i]},{_freeEnergyHistory[i]:F4}")
+                .Prepend("Step,Action,Observation,VariationalFreeEnergy"));
     }
-
-    // Helper methods
-    private Vector<double> PredictBeliefs(int action) => _currentBeliefs * _B[action];
-
-    private double CalculatePragmaticValue(Vector<double> predictedBeliefs)
-    {
-        var pragmaticValue = 0.0;
-
-        for (int state = 0; state < _config.NStates; state++)
-        {
-            var stateProb = predictedBeliefs[state];
-            if (stateProb > 0.0)
-            {
-                for (int obs = 0; obs < _config.NObservations; obs++)
-                {
-                    var obsProb = _A[obs, state];
-                    var preference = _C[obs];
-                    pragmaticValue += stateProb * obsProb * preference;
-                }
-            }
-        }
-
-        return pragmaticValue;
-    }
-
-    private double CalculateEpistemicValue(Vector<double> predictedBeliefs)
-        => CalculateEntropy(predictedBeliefs);
-
-    private double CalculateEntropy(Vector<double> beliefs)
-    {
-        var entropy = 0.0;
-        for (int i = 0; i < beliefs.Count; i++)
-        {
-            var prob = beliefs[i];
-            if (prob > 0.0)
-                entropy -= prob * Math.Log(prob, 2.0);
-        }
-        return entropy;
-    }
-
-    private double CalculateExpectedLikelihood()
-    {
-        var expectedLikelihood = 0.0;
-
-        for (int obs = 0; obs < _config.NObservations; obs++)
-        {
-            var likelihood = _A.Row(obs);
-            var expectedObsProb = _currentBeliefs.DotProduct(likelihood);
-            if (expectedObsProb > 0.0)
-                expectedLikelihood += expectedObsProb * Math.Log(expectedObsProb);
-        }
-
-        return expectedLikelihood;
-    }
-
-    private void RecordHistory(int action, int observation)
-    {
-        _actionHistory.Add(action);
-        _observationHistory.Add(observation);
-    }
-
-    // Public properties for access
-    public Vector<double> CurrentBeliefs => _currentBeliefs.Clone();
-    public Matrix<double> A => _A.Clone();
-    public Matrix<double>[] B => _B.Select(m => m.Clone()).ToArray();
-    public Vector<double> C => _C.Clone();
-    public Vector<double> D => _D.Clone();
 }
 
 /// <summary>
 /// Main program entry point
 /// </summary>
-class Program
+internal static class Program
 {
-    static async Task Main(string[] args)
-    {
-        await Demo.MainAsync();
-    }
+    private static void Main() => Demo.Run();
 }

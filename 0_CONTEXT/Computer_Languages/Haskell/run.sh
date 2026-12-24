@@ -7,22 +7,21 @@ set -e
 echo "λ Haskell Active Inference Demo"
 echo "==============================="
 
-# Check if Haskell Stack is installed
-if ! command -v stack &> /dev/null; then
-    echo "❌ Error: Haskell Stack not found"
-    echo "Please install Stack from: https://docs.haskellstack.org/en/stable/README/"
+# Only the base library is needed, so the compiler alone is enough.
+if ! command -v ghc &> /dev/null; then
+    echo "❌ Error: GHC not found"
+    echo "Please install GHC from: https://www.haskell.org/ghcup/"
     exit 1
 fi
 
-echo "✅ Stack found: $(stack --version)"
+echo "✅ GHC found: $(ghc --version)"
 
-# Build the implementation
 echo "🔨 Building Haskell implementation..."
-stack build
+mkdir -p build
+ghc -O -isrc -outputdir build -o build/active-inference-demo app/Main.hs
 
-# Run the simulation
 echo "🚀 Running Haskell active inference simulation..."
-stack run
+./build/active-inference-demo
 
 echo ""
 echo "✅ Haskell simulation completed successfully!"

@@ -25,6 +25,7 @@ repository root — the arms are the exact commands CI runs
 | [`test_serializer.py`](test_serializer.py) | The restricted-unpickler security fix |
 | [`test_simulation_pipeline.py`](test_simulation_pipeline.py) | The 2_OPERATE plan → execute → render pipeline |
 | [`test_language_runner.py`](test_language_runner.py) | The multi-language runner: working directory, exit status and `clean` |
+| [`test_free_energy_reference.py`](test_free_energy_reference.py) | The reference free energies, and the language ports that must match them |
 | [`test_gnn_conformance.py`](test_gnn_conformance.py) | The Gaussian agent GNN specification against the pinned revision |
 
 `test_gnn_conformance.py` is marked `gnn` at module level (the marker is

@@ -1,115 +1,87 @@
 /**
  * Active Inference Implementation in Groovy
  *
- * Demonstrates belief updating, free energy minimization, and policy
- * selection using Groovy's dynamic features and GDK enhancements.
+ * Perception minimizes variational free energy and planning minimizes expected
+ * free energy, as defined in ../FREE_ENERGY.md.
  */
 
 class ActiveInferenceAgent {
-    int nStates, nObs, nActions
-    double precision = 1.0
-    double[] beliefs
-    double[][] A, B
-    double[] C, D
-    Random rng
+    List<Double> beliefs = [0.25d, 0.25d, 0.25d, 0.25d]
+    List<Double> prior = [0.25d, 0.25d, 0.25d, 0.25d]
+    /** P(o|s), one row per observation */
+    List<List<Double>> A = [
+        [0.8d, 0.1d, 0.1d, 0.3d],
+        [0.1d, 0.8d, 0.1d, 0.4d],
+        [0.1d, 0.1d, 0.8d, 0.3d]
+    ]
+    /** Per action: probability of staying, and of moving to the next state */
+    List<List<Double>> B = [
+        [0.9d, 0.1d],
+        [0.1d, 0.9d]
+    ]
+    /** Log preferences over observations */
+    List<Double> C = [0.0d, 0.5d, 0.0d]
 
-    ActiveInferenceAgent(int nStates, int nObs, int nActions, long seed = 42) {
-        this.nStates = nStates
-        this.nObs = nObs
-        this.nActions = nActions
-        this.rng = new Random(seed)
-
-        beliefs = new double[nStates]
-        Arrays.fill(beliefs, 1.0 / nStates)
-        D = new double[nStates]
-        Arrays.fill(D, 1.0 / nStates)
-
-        // Observation model with diagonal bias
-        A = new double[nObs][nStates]
-        for (int i = 0; i < nObs; i++)
-            Arrays.fill(A[i], 1.0 / nObs)
-        for (int i = 0; i < Math.min(nObs, nStates); i++)
-            A[i][i] = 0.8
-        normalizeColumns(A)
-
-        // Transition model
-        B = new double[nStates][nStates]
-        for (int i = 0; i < nStates; i++)
-            Arrays.fill(B[i], 1.0 / nStates)
-
-        // Preferences
-        C = new double[nObs]
-        C[0] = 1.0
-        for (int i = 1; i < nObs; i++) C[i] = 0.2
-        normalize(C)
-    }
-
-    void normalize(double[] v) {
-        double s = v.sum()
-        if (s > 1e-10) for (int i = 0; i < v.length; i++) v[i] /= s
-    }
-
-    void normalizeColumns(double[][] m) {
-        for (int j = 0; j < m[0].length; j++) {
-            double s = (0..<m.length).collect { m[it][j] }.sum()
-            if (s > 1e-10) for (int i = 0; i < m.length; i++) m[i][j] /= s
-        }
-    }
-
+    /** Exact posterior q(s) proportional to P(o|s) p(s) */
     void updateBeliefs(int observation) {
-        for (int s = 0; s < nStates; s++)
-            beliefs[s] *= A[observation][s]
-        normalize(beliefs)
+        def joint = [A[observation - 1], prior].transpose().collect { l, p -> l * p }
+        double total = joint.sum()
+        beliefs = joint.collect { it / total }
     }
 
-    double calculateFreeEnergy() {
-        double fe = 0
-        for (int s = 0; s < nStates; s++)
-            if (beliefs[s] > 1e-10 && D[s] > 1e-10)
-                fe += beliefs[s] * Math.log(beliefs[s] / D[s])
-        return fe
-    }
-
-    int selectAction() {
-        double[] efe = new double[nActions]
-        for (int a = 0; a < nActions; a++)
-            for (int s = 0; s < nStates; s++) {
-                double predObs = (0..<nObs).collect { A[it][s] * C[it] }.sum()
-                efe[a] += beliefs[s] * (-predObs)
-            }
-        // Softmax
-        double maxE = efe.max()
-        double[] probs = efe.collect { Math.exp(-precision * (it - maxE)) } as double[]
-        normalize(probs)
-
-        double r = rng.nextDouble()
-        double cum = 0
-        for (int a = 0; a < nActions; a++) {
-            cum += probs[a]
-            if (r <= cum) return a
+    /** Perception: F = E_q[ln q(s) - ln p(s) - ln P(o|s)] */
+    double calculateVariationalFreeEnergy(int observation) {
+        double vfe = 0
+        [beliefs, prior, A[observation - 1]].transpose().each { q, p, l ->
+            if (q > 0) vfe += q * (Math.log(q) - Math.log(p) - Math.log(l))
         }
-        return nActions - 1
+        return vfe
     }
 
-    String beliefsStr() { beliefs.collect { String.format('%.3f', it) }.toString() }
+    /** q(s'|a) */
+    List<Double> predictBeliefs(int action) {
+        def (stay, advance) = B[action - 1]
+        // Index -1 wraps round to the last state.
+        return (0..<beliefs.size()).collect { stay * beliefs[it] + advance * beliefs[it - 1] }
+    }
+
+    /** Planning: G(a) = KL[q(o|a) || p(o)] + E_q(s'|a)[H[P(o|s')]] */
+    double calculateExpectedFreeEnergy(int action) {
+        def predicted = predictBeliefs(action)
+        double logNorm = Math.log(C.collect { Math.exp(it) }.sum() as double)
+        double risk = 0, ambiguity = 0
+        A.eachWithIndex { row, o ->
+            double qO = 0
+            row.eachWithIndex { double l, int s ->
+                qO += l * predicted[s]
+                ambiguity -= predicted[s] * l * Math.log(l)
+            }
+            risk += qO * (Math.log(qO) - (C[o] - logNorm))
+        }
+        return risk + ambiguity
+    }
+
+    /** One perception-action cycle; the predicted beliefs become the next prior. */
+    Map step(int observation) {
+        updateBeliefs(observation)
+        double vfe = calculateVariationalFreeEnergy(observation)
+        def efe = (1..B.size()).collect { calculateExpectedFreeEnergy(it) }
+        int action = efe.indexOf(efe.min()) + 1
+        prior = predictBeliefs(action)
+        return [vfe: vfe, efe: efe, action: action]
+    }
+}
+
+String formatList(List<Double> values) {
+    '[' + values.collect { String.format('%.4f', it) }.join(', ') + ']'
 }
 
 // Main
-println '=== Active Inference in Groovy ==='
-println 'Belief Updating & Free Energy Minimization\n'
+println 'Groovy Active Inference Demo'
 
-def agent = new ActiveInferenceAgent(4, 3, 2)
-def rng = new Random(42)
-
-println "Initial beliefs: ${agent.beliefsStr()}\n"
-
-(1..10).each { t ->
-    int obs = rng.nextInt(agent.nObs)
-    agent.updateBeliefs(obs)
-    int action = agent.selectAction()
-    double fe = agent.calculateFreeEnergy()
-    printf("Step %2d | Obs: %d | Action: %d | FE: %6.4f | Beliefs: %s%n",
-           t, obs, action, fe, agent.beliefsStr())
+def agent = new ActiveInferenceAgent()
+[1, 2, 3, 1, 2].eachWithIndex { observation, i ->
+    def r = agent.step(observation)
+    printf('Cycle %d: Observation=%d, VFE=%.4f, EFE=%s, Action=%d, Beliefs=%s%n',
+           i + 1, observation, r.vfe, formatList(r.efe), r.action, formatList(agent.beliefs))
 }
-
-println '\n✅ Groovy Active Inference simulation complete'

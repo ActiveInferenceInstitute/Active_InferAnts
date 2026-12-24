@@ -1,11 +1,8 @@
 /**
  * Active Inference Agent Implementation in JavaScript
  *
- * This implementation demonstrates core active inference concepts:
- * - Belief updating through Bayesian inference
- * - Expected free energy calculation
- * - Policy selection through EFE minimization
- * - Perception-action loops
+ * Perception minimizes variational free energy and planning minimizes expected
+ * free energy, as defined in ../FREE_ENERGY.md.
  */
 
 import * as math from 'mathjs';
@@ -19,17 +16,15 @@ export class ActiveInferenceAgent {
         this.nObservations = config.nObservations || 3;
         this.nActions = config.nActions || 3;
         this.learningRate = config.learningRate || 0.1;
-        this.uncertaintyWeight = config.uncertaintyWeight || 0.1;
 
         // Initialize generative model matrices
         this.A = this.initializeLikelihood(this.nObservations, this.nStates); // Likelihood P(o|s)
         this.B = this.initializeTransitionMatrix(); // Transition model
-        this.C = math.matrix(Array.from({ length: this.nObservations }, (_, obs) => (obs === 1 ? 0.5 : 0))); // Preferences over observations
+        this.C = math.matrix(Array.from({ length: this.nObservations }, (_, obs) => (obs === 1 ? 0.5 : 0))); // Log preferences over observations, up to a constant
         this.D = this.initializeVector(this.nStates); // Prior beliefs
 
         // Current beliefs
-        this.currentBeliefs = math.clone(this.D);
-        this.lastObservation = null;
+        this.resetBeliefs();
 
         // History for analysis
         this.history = {
@@ -38,6 +33,33 @@ export class ActiveInferenceAgent {
             observations: [],
             freeEnergy: []
         };
+    }
+
+    /**
+     * Return to the prior over the first state.
+     */
+    resetBeliefs() {
+        this.currentBeliefs = math.clone(this.D);
+        this.prior = math.clone(this.D); // prior used by the latest belief update
+        this.nextPrior = math.clone(this.D); // prior for the next belief update
+        this.lastObservation = null;
+    }
+
+    /**
+     * Replace the generative model and return to its prior.
+     *
+     * A[observation][state], B[action][state][next state], log preferences
+     * C[observation] and the prior D[state], as plain arrays.
+     */
+    setGenerativeModel({ A, B, C, D }) {
+        this.A = math.matrix(A);
+        this.B = B.map(transition => math.matrix(transition));
+        this.C = math.matrix(C);
+        this.D = math.matrix([D]);
+        this.nStates = D.length;
+        this.nObservations = C.length;
+        this.nActions = B.length;
+        this.reset();
     }
 
     /**
@@ -100,11 +122,14 @@ export class ActiveInferenceAgent {
         const likelihood = this.A.subset(math.index(observation, math.range(0, this.nStates)));
 
         // Update beliefs: posterior = prior * likelihood
-        const posterior = math.dotMultiply(this.currentBeliefs, likelihood);
+        const posterior = math.dotMultiply(this.nextPrior, likelihood);
 
         // Normalize
         const sum = math.sum(posterior);
+        this.prior = this.nextPrior;
         this.currentBeliefs = math.divide(posterior, sum);
+        // Unless an action is taken, the next observation is about the same state.
+        this.nextPrior = this.currentBeliefs;
 
         this.lastObservation = observation;
 
@@ -115,11 +140,9 @@ export class ActiveInferenceAgent {
     }
 
     /**
-     * Calculate variational free energy for the observation the beliefs were
-     * last updated on.
-     *
-     * F = -E_q[ln p(o|s)] + E_q[ln q(s)], in nats. The prior over states is
-     * treated as flat, so its constant term is left out.
+     * Calculate variational free energy, which perception minimizes, for the
+     * observation the beliefs were last updated on:
+     * F = E_q[ln q(s) - ln p(s) - ln P(o|s)], in nats.
      */
     calculateVariationalFreeEnergy() {
         if (this.lastObservation === null) {
@@ -131,77 +154,71 @@ export class ActiveInferenceAgent {
             const q = this.currentBeliefs.get([0, state]);
             if (q > 0) {
                 const likelihood = this.A.get([this.lastObservation, state]);
-                freeEnergy += q * (Math.log(q) - Math.log(likelihood));
+                freeEnergy += q * (Math.log(q) - Math.log(this.prior.get([0, state])) - Math.log(likelihood));
             }
         }
         return freeEnergy;
     }
 
     /**
-     * Calculate expected free energy for a given action
+     * Predict beliefs after an action: q(s'|a)
      */
-    calculateExpectedFreeEnergy(action) {
-        const B_action = this.B[action];
-
-        // Calculate predicted next beliefs
-        const predictedBeliefs = math.multiply(this.currentBeliefs, B_action);
-
-        // Pragmatic value: expected surprise about preferred observations
-        const pragmaticValue = this.calculatePragmaticValue(predictedBeliefs);
-
-        // Epistemic value: information gain
-        const epistemicValue = this.calculateEpistemicValue(predictedBeliefs);
-
-        // Total EFE
-        const efe = pragmaticValue - this.uncertaintyWeight * epistemicValue;
-
-        return efe;
+    predictBeliefs(action) {
+        return math.multiply(this.currentBeliefs, this.B[action]);
     }
 
     /**
-     * Calculate pragmatic value (expected surprise about preferred observations)
+     * Calculate expected free energy, which planning minimizes, in nats:
+     * G(a) = KL[q(o|a) || p(o)] + E_q(s'|a)[H[P(o|s')]]
+     *      = -(pragmatic value + epistemic value)
+     */
+    calculateExpectedFreeEnergy(action) {
+        const predictedBeliefs = this.predictBeliefs(action);
+        return -(this.calculatePragmaticValue(predictedBeliefs)
+            + this.calculateEpistemicValue(predictedBeliefs));
+    }
+
+    /**
+     * Probability of each observation under predicted beliefs, as a 1 x n matrix
+     */
+    predictObservations(predictedBeliefs) {
+        return math.multiply(predictedBeliefs, math.transpose(this.A));
+    }
+
+    /**
+     * Calculate pragmatic value: the expected log preference E_q(o|a)[ln p(o)]
      */
     calculatePragmaticValue(predictedBeliefs) {
-        // For each predicted state, calculate expected surprise about preferred observations
+        const predictedObservations = this.predictObservations(predictedBeliefs);
+        const logNorm = Math.log(math.sum(math.map(this.C, preference => Math.exp(preference))));
+
         let pragmaticValue = 0;
-
-        for (let state = 0; state < this.nStates; state++) {
-            const stateProb = predictedBeliefs.get([0, state]);
-            if (stateProb > 0) {
-                // Get observation probabilities for this state
-                const obsProbs = this.A.subset(math.index(math.range(0, this.nObservations), state));
-
-                // Calculate expected surprise under preferred observations
-                for (let obs = 0; obs < this.nObservations; obs++) {
-                    const obsProb = obsProbs.get([obs]);
-                    const preference = this.C.get([obs]);
-                    if (obsProb > 0) {
-                        pragmaticValue += stateProb * obsProb * preference;
-                    }
-                }
-            }
+        for (let obs = 0; obs < this.nObservations; obs++) {
+            pragmaticValue += predictedObservations.get([0, obs]) * (this.C.get([obs]) - logNorm);
         }
-
         return pragmaticValue;
     }
 
     /**
-     * Calculate epistemic value (information gain)
+     * Calculate epistemic value: the expected information gain about the state,
+     * H[q(o|a)] - E_q(s'|a)[H[P(o|s')]]
      */
     calculateEpistemicValue(predictedBeliefs) {
-        // Epistemic value is the entropy of predicted beliefs
-        return this.calculateEntropy(predictedBeliefs);
+        const likelihoods = math.transpose(this.A).toArray();
+        const ambiguity = likelihoods.reduce((total, row, state) =>
+            total + predictedBeliefs.get([0, state]) * this.calculateEntropy(math.matrix([row])), 0);
+        return this.calculateEntropy(this.predictObservations(predictedBeliefs)) - ambiguity;
     }
 
     /**
-     * Calculate Shannon entropy of a probability distribution
+     * Calculate Shannon entropy of a probability distribution, in nats
      */
     calculateEntropy(probabilities) {
         let entropy = 0;
         for (let i = 0; i < probabilities.size()[1]; i++) {
             const p = probabilities.get([0, i]);
             if (p > 0) {
-                entropy -= p * Math.log2(p);
+                entropy -= p * Math.log(p);
             }
         }
         return entropy;
@@ -233,12 +250,13 @@ export class ActiveInferenceAgent {
         // Update beliefs based on observation
         this.updateBeliefs(observation);
 
-        // Calculate free energy
+        // Calculate variational free energy
         const fe = this.calculateVariationalFreeEnergy();
         this.history.freeEnergy.push(fe);
 
         // Select and return action
         const action = this.selectAction();
+        this.nextPrior = this.predictBeliefs(action); // the state after the action
 
         this.history.observations.push(observation);
 
@@ -268,8 +286,7 @@ export class ActiveInferenceAgent {
      * Reset agent state
      */
     reset() {
-        this.currentBeliefs = math.clone(this.D);
-        this.lastObservation = null;
+        this.resetBeliefs();
         this.history = {
             beliefs: [],
             actions: [],

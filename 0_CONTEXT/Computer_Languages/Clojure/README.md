@@ -1,38 +1,28 @@
-# Active Inference Implementation in Clojure
+# Active Inference in Clojure
 
-This directory contains a Clojure implementation of the Active Inference framework, leveraging functional programming principles and the JVM ecosystem.
+A discrete active inference agent: exact belief updating, and a choice between two actions.
 
-## Overview
+## Files
 
-The Clojure implementation provides:
-- Immutable data structures
-- Functional composition
-- JVM interoperability
-- Rich ecosystem integration
+- [`src/active_inference/core.clj`](src/active_inference/core.clj): the agent and the demo
+- [`project.clj`](project.clj): the Leiningen project
+- [`run.sh`](run.sh): builds and runs the port
 
-## Core Components
+## Free energy
 
-- **core.clj**: Main active inference agent implementation
-- **generative_model.clj**: A, B, C, D matrix representations
-- **inference.clj**: Bayesian belief updating algorithms
-- **environment.clj**: External world interaction interface
+Perception minimizes variational free energy and planning minimizes expected free
+energy, as defined in [FREE_ENERGY.md](../FREE_ENERGY.md). The demo runs the agent on the shared
+reference model and prints the same five lines as
+[`free_energy_reference.py`](../free_energy_reference.py).
 
 ## Running
 
-```bash
-# Using Leiningen
-lein run
+Needs the `clojure` command or Leiningen. No library besides Clojure is used.
 
-# Or with Clojure CLI
-clj -M -m active-inference.core
+```bash
+./run.sh
 ```
 
-## Dependencies
+## License
 
-- Clojure 1.11+
-- Leiningen or Clojure CLI
-- core.matrix for matrix operations
-
-## Architecture
-
-The implementation uses Clojure's immutable data structures and functional programming patterns. The agent is implemented as a series of pure functions with state managed through atoms when necessary.
+CC BY 4.0

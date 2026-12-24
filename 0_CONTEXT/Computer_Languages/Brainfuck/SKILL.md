@@ -1,21 +1,21 @@
 ---
 name: Active Inference in Brainfuck
-description: Brainfuck implementation of Active Inference with belief updating, free energy minimization, and policy selection
+description: Brainfuck sketch of a perception-action loop in byte arithmetic, without beliefs or free energies
 ---
 
 # Active Inference in Brainfuck
 
 ## Overview
 
-This skill provides a complete Active Inference implementation in Brainfuck,
-demonstrating Bayesian belief updating, variational free energy calculation,
-and expected free energy-based policy selection.
+This skill provides a Brainfuck program, run by a Python interpreter,
+illustrating a perception-action loop in byte arithmetic. It has no beliefs, and it does
+not compute variational or expected free energy.
 
 ## Core Algorithms
 
-1. **Belief Updating**: Bayesian inference using observation likelihoods to update posterior beliefs
-2. **Free Energy Calculation**: KL divergence between posterior beliefs and prior distribution
-3. **Policy Selection**: Softmax action selection over expected free energy per action
+1. **Prediction**: Byte arithmetic on a tape of cells; there are no probabilities
+2. **Prediction Error**: A sum of bytes called free energy; this port does not compute the free energies of `../FREE_ENERGY.md`
+3. **Action**: Built from the prediction error, the anticipation and the exploration factor
 4. **Perception-Action Loop**: Iterative sense → infer → act cycle with generative model
 
 ## Key Files

@@ -1,21 +1,23 @@
-# Active Inference - Scheme Implementation
+# Active Inference in Scheme
 
-## Overview
+A discrete active inference agent: exact belief updating, and a choice between two actions.
 
-Active Inference implementation in Scheme (R7RS), using the functional paradigm with vectors and closures.
+## Files
 
-## Features
+- [`active_inference.scm`](active_inference.scm): the agent and the demo, in R7RS Scheme
+- [`run.sh`](run.sh): builds and runs the port
 
-- Bayesian belief updating
-- KL divergence free energy
-- Softmax policy selection
-- Pure functional style
+## Free energy
 
-## Requirements
+Perception minimizes variational free energy and planning minimizes expected free
+energy, as defined in [FREE_ENERGY.md](../FREE_ENERGY.md). The demo runs the agent on the shared
+reference model and prints the same five lines as
+[`free_energy_reference.py`](../free_energy_reference.py).
 
-- Chibi-Scheme, Guile, Chicken, or Gauche
+## Running
 
-## Usage
+Needs Chibi-Scheme with its standard library, or Guile 3. `run.sh` also accepts CHICKEN
+and Gauche, which have not been checked.
 
 ```bash
 ./run.sh

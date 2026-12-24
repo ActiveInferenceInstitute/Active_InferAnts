@@ -17,7 +17,7 @@ fi
 echo "✅ Go found: $(go version)"
 
 # Each file is a separate program
-for program in GoLang_Agent.go GoLang_Thing.go; do
+for program in GoLang_FreeEnergy.go GoLang_Agent.go GoLang_Thing.go; do
     echo "🚀 Building and running $program..."
     go run "$program"
 done

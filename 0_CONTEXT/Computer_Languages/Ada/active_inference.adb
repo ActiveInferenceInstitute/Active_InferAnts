@@ -1,118 +1,122 @@
-with Ada.Text_IO;
-with Ada.Numerics.Float_Random;
-with Ada.Containers.Vectors;
+with Ada.Numerics.Generic_Elementary_Functions;
 
 package body Active_Inference is
 
-    package Float_IO is new Ada.Text_IO.Float_IO(Float);
-    package Random renames Ada.Numerics.Float_Random;
-    package Float_Vectors is new Ada.Containers.Vectors(Natural, Float);
+    package Functions is new Ada.Numerics.Generic_Elementary_Functions(Real);
+    use Functions;
+
+    -- P(o|s)
+    A_Matrix : constant array(Observation_Type, State_Type) of Real :=
+        ((0.8, 0.1, 0.1, 0.3),
+         (0.1, 0.8, 0.1, 0.4),
+         (0.1, 0.1, 0.8, 0.3));
+    -- Per action: probability of staying; otherwise the next state follows
+    Stay : constant Action_Values := (0.9, 0.1);
+    -- Log preferences over observations
+    C_Vector : constant array(Observation_Type) of Real := (0.0, 0.5, 0.0);
+
+    -- Exact posterior q(s) proportional to P(o|s) p(s)
+    function Posterior(Prior : Belief_Array; Observation : Observation_Type)
+        return Belief_Array
+    is
+        Result : Belief_Array;
+        Total : Real := 0.0;
+    begin
+        for S in State_Type loop
+            Result(S) := A_Matrix(Observation, S) * Prior(S);
+            Total := Total + Result(S);
+        end loop;
+        for S in State_Type loop
+            Result(S) := Result(S) / Total;
+        end loop;
+        return Result;
+    end Posterior;
+
+    -- Perception: F = E_q[ln q(s) - ln p(s) - ln P(o|s)]
+    function Variational_Free_Energy(Beliefs, Prior : Belief_Array;
+                                     Observation : Observation_Type) return Real
+    is
+        F : Real := 0.0;
+    begin
+        for S in State_Type loop
+            if Beliefs(S) > 0.0 then
+                F := F + Beliefs(S) * (Log(Beliefs(S)) - Log(Prior(S))
+                    - Log(A_Matrix(Observation, S)));
+            end if;
+        end loop;
+        return F;
+    end Variational_Free_Energy;
+
+    -- q(s'|a)
+    function Predict(Beliefs : Belief_Array; Action : Action_Type) return Belief_Array is
+        Result : Belief_Array;
+        Previous : State_Type;
+    begin
+        for S in State_Type loop
+            Previous := (if S = State_Type'First then State_Type'Last else S - 1);
+            Result(S) := Stay(Action) * Beliefs(S) + (1.0 - Stay(Action)) * Beliefs(Previous);
+        end loop;
+        return Result;
+    end Predict;
+
+    -- Planning: G(a) = KL[q(o|a) || p(o)] + E_q(s'|a)[H[P(o|s')]]
+    function Expected_Free_Energy(Beliefs : Belief_Array; Action : Action_Type)
+        return Real
+    is
+        Predicted : constant Belief_Array := Predict(Beliefs, Action);
+        Norm : Real := 0.0;
+        Risk : Real := 0.0;
+        Ambiguity : Real := 0.0;
+        Q_O : Real;
+    begin
+        for O in Observation_Type loop
+            Norm := Norm + Exp(C_Vector(O));
+        end loop;
+        for O in Observation_Type loop
+            Q_O := 0.0;
+            for S in State_Type loop
+                Q_O := Q_O + A_Matrix(O, S) * Predicted(S);
+                Ambiguity := Ambiguity
+                    - Predicted(S) * A_Matrix(O, S) * Log(A_Matrix(O, S));
+            end loop;
+            Risk := Risk + Q_O * (Log(Q_O) - (C_Vector(O) - Log(Norm)));
+        end loop;
+        return Risk + Ambiguity;
+    end Expected_Free_Energy;
 
     -- Active Inference Agent Implementation
     protected body Agent is
 
         procedure Initialize is
         begin
-            -- Initialize generative model parameters
-            A_Matrix := (others => (others => 0.5));
-            B_Matrix := (others => (others => (others => 0.5)));
-            C_Vector := (others => 0.0);
-            D_Vector := (others => 0.0);
-
-            -- Initialize belief state
-            Belief_State := (others => 1.0 / Float(Num_States));
+            Belief_State := (others => 1.0 / Real(Num_States));
+            Prior := Belief_State;
         end Initialize;
 
-        procedure Update_Beliefs(Observation : Observation_Type) is
-            Likelihood : Float_Array(1..Num_States);
-            Prior : Float_Array(1..Num_States) := Belief_State;
-            Total : Float := 0.0;
+        procedure Step(Observation : Observation_Type;
+                       Selected_Action : out Action_Type;
+                       VFE : out Real;
+                       EFE : out Action_Values)
+        is
+            Best : Action_Type := Action_Type'First;
         begin
-            -- Calculate likelihood P(o|s)
-            for S in 1..Num_States loop
-                Likelihood(S) := A_Matrix(Observation, S);
-            end loop;
-
-            -- Update beliefs P(s|o) ∝ P(o|s) * P(s)
-            for S in 1..Num_States loop
-                Belief_State(S) := Likelihood(S) * Prior(S);
-                Total := Total + Belief_State(S);
-            end loop;
-
-            -- Normalize
-            if Total > 0.0 then
-                for S in 1..Num_States loop
-                    Belief_State(S) := Belief_State(S) / Total;
-                end loop;
-            end if;
-        end Update_Beliefs;
-
-        function Calculate_Expected_Free_Energy(Action : Action_Type) return Float is
-            G : Float := 0.0;
-            Future_Belief : Float_Array(1..Num_States);
-            Total : Float := 0.0;
-        begin
-            -- Calculate expected free energy for given action
-            -- G(π) = Σ_s P(s) * [ln P(s) - ln Q(s|π)] + extrinsic terms
-
-            for S in 1..Num_States loop
-                Future_Belief(S) := 0.0;
-                for S_Prime in 1..Num_States loop
-                    Future_Belief(S) := Future_Belief(S) +
-                        B_Matrix(S_Prime, Action, S) * Belief_State(S_Prime);
-                end loop;
-                Total := Total + Future_Belief(S);
-            end loop;
-
-            -- Normalize future beliefs
-            if Total > 0.0 then
-                for S in 1..Num_States loop
-                    Future_Belief(S) := Future_Belief(S) / Total;
-                end loop;
-            end if;
-
-            -- Calculate EFE
-            for S in 1..Num_States loop
-                if Future_Belief(S) > 0.0 then
-                    G := G + Belief_State(S) * (Ada.Numerics.Elementary_Functions.Log(Belief_State(S)) -
-                        Ada.Numerics.Elementary_Functions.Log(Future_Belief(S)));
+            Belief_State := Posterior(Prior, Observation);
+            VFE := Variational_Free_Energy(Belief_State, Prior, Observation);
+            for A in Action_Type loop
+                EFE(A) := Expected_Free_Energy(Belief_State, A);
+                if EFE(A) < EFE(Best) then
+                    Best := A;
                 end if;
             end loop;
-
-            return G;
-        end Calculate_Expected_Free_Energy;
-
-        procedure Select_Action(Selected_Action : out Action_Type) is
-            Min_EFE : Float := Float'Last;
-            EFE : Float;
-        begin
-            Selected_Action := 1;
-
-            -- Select action with minimum expected free energy
-            for A in Action_Type'Range loop
-                EFE := Calculate_Expected_Free_Energy(A);
-                if EFE < Min_EFE then
-                    Min_EFE := EFE;
-                    Selected_Action := A;
-                end if;
-            end loop;
-        end Select_Action;
-
-        procedure Step(Observation : Observation_Type; Selected_Action : out Action_Type) is
-        begin
-            Update_Beliefs(Observation);
-            Select_Action(Selected_Action);
+            Selected_Action := Best;
+            -- The predicted beliefs become the next prior.
+            Prior := Predict(Belief_State, Best);
         end Step;
 
-        procedure Print_Beliefs is
+        function Beliefs return Belief_Array is
         begin
-            Ada.Text_IO.Put("Current Beliefs: ");
-            for S in 1..Num_States loop
-                Float_IO.Put(Belief_State(S), 3, 2, 0);
-                Ada.Text_IO.Put(" ");
-            end loop;
-            Ada.Text_IO.New_Line;
-        end Print_Beliefs;
+            return Belief_State;
+        end Beliefs;
 
     end Agent;
 

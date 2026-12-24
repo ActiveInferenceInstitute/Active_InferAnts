@@ -18,7 +18,7 @@ echo "✅ SWI-Prolog found: $(swipl --version)"
 
 # Run the simulation
 echo "🚀 Running Prolog active inference simulation..."
-swipl -s active_inference.pl -g "demo(0), halt."
+swipl -g demo -t halt active_inference.pl
 
 echo ""
 echo "✅ Prolog simulation completed successfully!"

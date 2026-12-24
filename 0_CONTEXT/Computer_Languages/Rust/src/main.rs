@@ -28,6 +28,12 @@ type AgentResult<T> = std::result::Result<T, AgentError>;
 pub struct ActiveInferenceAgent {
     /// Current belief state probabilities
     pub beliefs: Array1<f64>,
+    /// Prior p(s) used by the latest belief update
+    pub prior: Array1<f64>,
+    /// Prior for the next belief update
+    next_prior: Array1<f64>,
+    /// Observation of the latest belief update
+    last_observation: Option<usize>,
     /// Generative model (A, B, C, D matrices)
     pub generative_model: GenerativeModel,
     /// Precision parameter for belief updates
@@ -41,11 +47,11 @@ pub struct ActiveInferenceAgent {
 /// Generative model components (A, B, C, D matrices)
 #[derive(Debug, Clone)]
 pub struct GenerativeModel {
-    /// A matrix: Likelihood of observations given states
+    /// A matrix: P(o|s), indexed [observation, state]
     pub a_matrix: Array2<f64>,
-    /// B matrix: State transition probabilities
+    /// B matrix: P(s'|s,a), indexed [next state, state, action]
     pub b_matrix: Array3<f64>,
-    /// C matrix: Preferred observations (goal priors)
+    /// C vector: log preferences over observations, up to a constant
     pub c_vector: Array1<f64>,
     /// D vector: Initial state probabilities
     pub d_vector: Array1<f64>,
@@ -81,13 +87,11 @@ impl GenerativeModel {
             }
         }
 
-        // Normalize B matrix slices (for each action, state transitions should sum to 1)
-        for mut action_slice in self.b_matrix.outer_iter_mut() {
-            for mut state_transitions in action_slice.columns_mut() {
-                let sum = state_transitions.sum();
-                if sum > 0.0 {
-                    state_transitions /= sum;
-                }
+        // Normalize B matrix slices (next states sum to 1 for each state and action)
+        for mut next_states in self.b_matrix.lanes_mut(Axis(0)) {
+            let sum = next_states.sum();
+            if sum > 0.0 {
+                next_states /= sum;
             }
         }
 
@@ -112,11 +116,18 @@ impl GenerativeModel {
 impl ActiveInferenceAgent {
     /// Create a new active inference agent
     pub fn new(n_states: usize, n_observations: usize, n_actions: usize) -> Self {
-        let generative_model = GenerativeModel::new(n_states, n_observations, n_actions);
+        Self::with_model(GenerativeModel::new(n_states, n_observations, n_actions))
+    }
+
+    /// Create an agent with a given generative model
+    pub fn with_model(generative_model: GenerativeModel) -> Self {
         let beliefs = generative_model.d_vector.clone(); // Start with prior beliefs
 
         Self {
             beliefs: beliefs.clone(),
+            prior: beliefs.clone(),
+            next_prior: beliefs.clone(),
+            last_observation: None,
             generative_model,
             precision: 1.0,
             learning_rate: 0.1,
@@ -129,7 +140,7 @@ impl ActiveInferenceAgent {
         let likelihood = self.generative_model.get_likelihood(observation);
 
         // Compute posterior: P(s|o) ∝ P(o|s) * P(s)
-        let posterior = &likelihood * &self.beliefs;
+        let posterior = &likelihood * &self.next_prior;
 
         // Normalize posterior
         let sum = posterior.sum();
@@ -138,6 +149,9 @@ impl ActiveInferenceAgent {
         }
 
         self.beliefs = posterior / sum;
+        // Unless an action is taken, the next observation is about the same state.
+        self.prior = std::mem::replace(&mut self.next_prior, self.beliefs.clone());
+        self.last_observation = Some(observation);
         self.belief_history.push(self.beliefs.clone());
 
         Ok(())
@@ -148,14 +162,7 @@ impl ActiveInferenceAgent {
         let mut expected_free_energies = Vec::new();
 
         for action in 0..n_actions {
-            let transition_matrix = self.generative_model.get_transition(action);
-
-            // Compute expected posterior beliefs after action
-            let expected_beliefs = transition_matrix.dot(&self.beliefs);
-
-            // Compute expected free energy (simplified)
-            let efe = self.compute_expected_free_energy(&expected_beliefs);
-            expected_free_energies.push(efe);
+            expected_free_energies.push(self.expected_free_energy(action));
         }
 
         // Select action with minimum expected free energy
@@ -167,40 +174,79 @@ impl ActiveInferenceAgent {
             .unwrap_or(0)
     }
 
-    /// Compute expected free energy for a belief state
-    fn compute_expected_free_energy(&self, beliefs: &Array1<f64>) -> f64 {
-        // Simplified expected free energy computation
-        // In practice, this would involve computing expected precision-weighted divergence
-        let divergence: f64 = beliefs
+    /// Predict beliefs after an action: q(s'|a)
+    pub fn predict_beliefs(&self, action: usize) -> Array1<f64> {
+        self.generative_model.get_transition(action).dot(&self.beliefs)
+    }
+
+    /// One perception-action cycle; the predicted beliefs become the next prior
+    pub fn step(&mut self, observation: usize, n_actions: usize) -> AgentResult<usize> {
+        self.update_beliefs(observation)?;
+        let action = self.select_action(n_actions);
+        self.next_prior = self.predict_beliefs(action);
+        Ok(action)
+    }
+
+    /// Planning: G(a) = KL[q(o|a) || p(o)] + E_q(s'|a)[H[P(o|s')]] (risk + ambiguity)
+    pub fn expected_free_energy(&self, action: usize) -> f64 {
+        let model = &self.generative_model;
+        let predicted = self.predict_beliefs(action);
+        let log_norm = model.c_vector.mapv(f64::exp).sum().ln();
+
+        let risk: f64 = model
+            .a_matrix
+            .dot(&predicted)
             .iter()
-            .zip(&self.generative_model.d_vector)
-            .map(|(p, q)| {
-                if *p > 0.0 && *q > 0.0 {
-                    p * (p / q).ln()
-                } else {
-                    0.0
-                }
-            })
+            .zip(&model.c_vector)
+            .filter(|(q_o, _)| **q_o > 0.0)
+            .map(|(q_o, c)| q_o * (q_o.ln() - (c - log_norm)))
+            .sum();
+        let ambiguity = model
+            .a_matrix
+            .mapv(|l| if l > 0.0 { -l * l.ln() } else { 0.0 })
+            .dot(&predicted)
             .sum();
 
-        divergence * self.precision
+        risk + ambiguity
+    }
+
+    /// Perception: F = E_q[ln q(s) - ln p(s) - ln P(o|s)] for the latest
+    /// observation, or `None` before the first one
+    pub fn variational_free_energy(&self) -> Option<f64> {
+        let likelihood = self.generative_model.get_likelihood(self.last_observation?);
+        Some(
+            self.beliefs
+                .iter()
+                .zip(&self.prior)
+                .zip(&likelihood)
+                .filter(|((q, _), _)| **q > 0.0)
+                .map(|((q, p), l)| q * (q.ln() - p.ln() - l.ln()))
+                .sum(),
+        )
     }
 
     /// Learn from experience (update generative model parameters)
     pub fn learn(&mut self, observation: usize, action: usize, next_observation: usize) {
-        // Simple learning rule - in practice this would be more sophisticated
         let learning_rate = self.learning_rate;
+        let likelihood = self.generative_model.get_likelihood(next_observation);
+        let mut next_beliefs = &likelihood * &self.predict_beliefs(action);
+        let evidence = next_beliefs.sum();
+        if evidence > 0.0 {
+            next_beliefs /= evidence;
+        }
 
-        // Update A matrix (observation likelihood)
-        let mut obs_row = self.generative_model.a_matrix.row_mut(observation);
-        obs_row.scaled_add(learning_rate, &(&self.beliefs * (1.0 - obs_row.sum())));
+        // Reinforce P(o|s) for the states believed when `observation` was seen
+        self.generative_model
+            .a_matrix
+            .row_mut(observation)
+            .scaled_add(learning_rate, &self.beliefs);
 
-        // Update B matrix (state transitions)
-        let mut transition_matrix = self.generative_model.b_matrix.index_axis_mut(Axis(2), action);
-        for (i, mut col) in transition_matrix.columns_mut().into_iter().enumerate() {
-            if i == next_observation {
-                col.scaled_add(learning_rate, &(&self.beliefs * (1.0 - col.sum())));
-            }
+        // Reinforce P(s'|s,a) for the transitions believed to have happened
+        for (state, &belief) in self.beliefs.iter().enumerate() {
+            self.generative_model
+                .b_matrix
+                .slice_mut(s![.., state, action])
+                .scaled_add(learning_rate * belief, &next_beliefs);
         }
 
         // Renormalize after learning
@@ -224,10 +270,10 @@ impl ActiveInferenceAgent {
             // Select action
             let action = self.select_action(n_actions);
             actions.push(action);
+            self.next_prior = self.predict_beliefs(action);
 
-            // Compute free energy
-            let fe = self.compute_expected_free_energy(&self.beliefs);
-            free_energies.push(fe);
+            // Compute variational free energy
+            free_energies.extend(self.variational_free_energy());
 
             // Learn from experience (simplified - would need actual next observation)
             if step < steps - 1 {
@@ -346,6 +392,52 @@ impl fmt::Display for AgentStatistics {
     }
 }
 
+/// The model of ../FREE_ENERGY.md
+fn reference_model() -> GenerativeModel {
+    let mut b_matrix = Array3::zeros((4, 4, 2));
+    for (action, stay) in [0.9, 0.1].into_iter().enumerate() {
+        for state in 0..4 {
+            b_matrix[[state, state, action]] = stay;
+            b_matrix[[(state + 1) % 4, state, action]] = 1.0 - stay;
+        }
+    }
+    GenerativeModel {
+        a_matrix: array![
+            [0.8, 0.1, 0.1, 0.3],
+            [0.1, 0.8, 0.1, 0.4],
+            [0.1, 0.1, 0.8, 0.3]
+        ],
+        b_matrix,
+        c_vector: array![0.0, 0.5, 0.0],
+        d_vector: Array1::from_elem(4, 0.25),
+    }
+}
+
+/// Run the agent on the reference model. Observations and actions are printed
+/// counting from 1.
+fn run_reference_check() -> AgentResult<()> {
+    let list = |values: &[f64]| {
+        let parts: Vec<String> = values.iter().map(|v| format!("{v:.4}")).collect();
+        format!("[{}]", parts.join(", "))
+    };
+    let mut agent = ActiveInferenceAgent::with_model(reference_model());
+    println!("Reference check (see FREE_ENERGY.md):");
+    for (i, observation) in [1, 2, 3, 1, 2].into_iter().enumerate() {
+        let action = agent.step(observation - 1, 2)?;
+        println!(
+            "Cycle {}: Observation={}, VFE={:.4}, EFE={}, Action={}, Beliefs={}",
+            i + 1,
+            observation,
+            agent.variational_free_energy().unwrap_or(f64::NAN),
+            list(&[agent.expected_free_energy(0), agent.expected_free_energy(1)]),
+            action + 1,
+            list(&agent.beliefs.to_vec())
+        );
+    }
+    println!();
+    Ok(())
+}
+
 fn main() -> Result<(), Box<dyn Error>> {
     println!("🦀 Active Inference Simulation in Rust");
     println!("======================================");
@@ -358,6 +450,8 @@ fn main() -> Result<(), Box<dyn Error>> {
 
     // Create agent
     let mut agent = ActiveInferenceAgent::new(n_states, n_observations, n_actions);
+
+    run_reference_check()?;
 
     println!("🚀 Starting simulation with {} steps...", steps);
     println!("📊 Initial beliefs: {:?}", agent.beliefs);

@@ -18,6 +18,7 @@ echo "✅ Perl found: $(perl --version | head -1)"
 
 # Run the simulation
 echo "🚀 Running Perl active inference simulation..."
+perl Perl_FreeEnergy.pl
 perl Perl_Agent.pl
 
 echo ""

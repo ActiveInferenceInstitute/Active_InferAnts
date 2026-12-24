@@ -71,12 +71,12 @@ void ActiveInferenceAgent::initializeTransitionMatrices() {
 }
 
 void ActiveInferenceAgent::initializePreferenceVector() {
-    // Initialize C vector (observation preferences)
+    // Initialize C vector (log preferences: higher is preferred)
     C = SimpleVector(config.nObservations);
 
     // Prefer first observation type
     for (size_t i = 0; i < static_cast<size_t>(config.nObservations); ++i) {
-        C(i) = (i == 0) ? 0.0 : 0.5;  // Lower energy for preferred observations
+        C(i) = (i == 0) ? 0.5 : 0.0;
     }
 }
 
@@ -93,23 +93,32 @@ void ActiveInferenceAgent::initializePriorVector() {
 
 void ActiveInferenceAgent::initializeBeliefState() {
     // Initialize current beliefs to prior
-    currentBeliefs = SimpleVector(config.nStates);
-    for (size_t i = 0; i < static_cast<size_t>(config.nStates); ++i) {
-        currentBeliefs(i) = D(i);
-    }
+    currentBeliefs = prior = nextPrior = D;
+    lastObservation = -1;
 }
 
 SimpleVector ActiveInferenceAgent::updateBeliefs(int observation) {
+    if (observation < 0 || observation >= config.nObservations) {
+        throw BeliefUpdateError("Invalid observation index " + std::to_string(observation));
+    }
+
     // Bayesian belief update: P(s|o) ∝ P(o|s) * P(s)
     SimpleVector likelihood = getObservationLikelihood(observation);
     SimpleVector posterior(config.nStates);
 
     for (size_t i = 0; i < config.nStates; ++i) {
-        posterior(i) = likelihood(i) * currentBeliefs(i);
+        posterior(i) = likelihood(i) * nextPrior(i);
+    }
+    if (posterior.sum() <= 0.0) {
+        throw BeliefUpdateError("The model gives this observation no probability");
     }
 
     // Normalize
+    prior = nextPrior;
     currentBeliefs = normalizeVector(posterior);
+    // Unless an action is taken, the next observation is about the same state.
+    nextPrior = currentBeliefs;
+    lastObservation = observation;
     return currentBeliefs;
 }
 
@@ -123,8 +132,8 @@ FreeEnergy ActiveInferenceAgent::calculateExpectedFreeEnergy(int action) const {
     // Calculate epistemic value (information gain)
     fe.epistemic = calculateEpistemicValue(predictedBeliefs);
 
-    // Expected free energy is negative pragmatic + epistemic terms
-    fe.expected = -fe.pragmatic + fe.epistemic;
+    // Risk + ambiguity, rearranged
+    fe.expected = -(fe.pragmatic + fe.epistemic);
 
     return fe;
 }
@@ -147,6 +156,7 @@ int ActiveInferenceAgent::selectAction() {
 int ActiveInferenceAgent::step(int observation) {
     updateBeliefs(observation);
     int action = selectAction();
+    nextPrior = predictBeliefs(action);  // the state after the action
     recordHistory(action, observation);
     return action;
 }
@@ -172,25 +182,36 @@ SimpleVector ActiveInferenceAgent::predictBeliefs(int action) const {
 }
 
 double ActiveInferenceAgent::calculatePragmaticValue(const SimpleVector& predictedBeliefs) const {
+    // E_q(o|a)[ln p(o)], with ln p(o) = ln softmax(C)
+    double norm = 0.0;
+    for (size_t i = 0; i < C.size(); ++i) norm += std::exp(C(i));
+
     double pragmatic = 0.0;
-    for (size_t i = 0; i < config.nObservations; ++i) {
+    for (size_t i = 0; i < C.size(); ++i) {
         double expectedObs = 0.0;
-        for (size_t j = 0; j < config.nStates; ++j) {
+        for (size_t j = 0; j < predictedBeliefs.size(); ++j) {
             expectedObs += A(i, j) * predictedBeliefs(j);
         }
-        pragmatic += expectedObs * C(i);
+        pragmatic += expectedObs * (C(i) - std::log(norm));
     }
     return pragmatic;
 }
 
 double ActiveInferenceAgent::calculateEpistemicValue(const SimpleVector& predictedBeliefs) const {
+    // Expected information gain about the state: H[q(o|a)] - E_q(s'|a)[H[P(o|s')]]
     double epistemic = 0.0;
-    for (size_t i = 0; i < config.nStates; ++i) {
-        if (predictedBeliefs(i) > 0.0) {
-            epistemic -= predictedBeliefs(i) * std::log(predictedBeliefs(i));
+    for (size_t i = 0; i < A.numRows(); ++i) {
+        double expectedObs = 0.0;
+        for (size_t j = 0; j < predictedBeliefs.size(); ++j) {
+            const double likelihood = A(i, j);
+            expectedObs += likelihood * predictedBeliefs(j);
+            if (likelihood > 0.0) {
+                epistemic += predictedBeliefs(j) * likelihood * std::log(likelihood);
+            }
         }
+        if (expectedObs > 0.0) epistemic -= expectedObs * std::log(expectedObs);
     }
-    return config.uncertaintyWeight * epistemic;
+    return epistemic;
 }
 
 double ActiveInferenceAgent::calculateEntropy(const SimpleVector& beliefs) const {
@@ -204,16 +225,41 @@ double ActiveInferenceAgent::calculateEntropy(const SimpleVector& beliefs) const
 }
 
 double ActiveInferenceAgent::calculateVariationalFreeEnergy() const {
-    double fe = 0.0;
-
-    // Calculate expected free energy under current beliefs
-    for (int action = 0; action < config.nActions; ++action) {
-        FreeEnergy action_fe = calculateExpectedFreeEnergy(action);
-        fe += action_fe.expected;
+    if (lastObservation < 0) {
+        throw ActiveInferenceError("Variational free energy needs an observation");
     }
 
-    fe /= config.nActions;
+    double fe = 0.0;
+    for (size_t i = 0; i < currentBeliefs.size(); ++i) {
+        const double q = currentBeliefs(i);
+        if (q > 0.0) {
+            fe += q * (std::log(q) - std::log(prior(i)) - std::log(A(lastObservation, i)));
+        }
+    }
     return fe;
+}
+
+void ActiveInferenceAgent::setGenerativeModel(const SimpleMatrix& a,
+                                              const std::vector<SimpleMatrix>& b,
+                                              const SimpleVector& c, const SimpleVector& d) {
+    const size_t states = config.nStates;
+    const size_t observations = config.nObservations;
+    bool fits = a.numRows() == observations && a.numCols() == states &&
+                b.size() == static_cast<size_t>(config.nActions) &&
+                c.size() == observations && d.size() == states;
+    for (const auto& matrix : b) {
+        fits = fits && matrix.numRows() == states && matrix.numCols() == states;
+    }
+    if (!fits) {
+        throw std::invalid_argument("The generative model does not match the configuration");
+    }
+
+    A = a;
+    B = b;
+    C = c;
+    D = d;
+    initializeBeliefState();
+    history.clear();
 }
 
 void ActiveInferenceAgent::reset() {

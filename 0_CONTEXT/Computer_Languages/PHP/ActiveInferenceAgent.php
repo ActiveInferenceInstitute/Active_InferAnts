@@ -3,8 +3,8 @@
 /**
  * Active Inference Agent Implementation in PHP
  *
- * This class implements the core active inference algorithm using PHP's
- * object-oriented capabilities and array operations.
+ * Perception minimizes variational free energy and planning minimizes expected
+ * free energy, as defined in ../FREE_ENERGY.md.
  */
 
 class ActiveInferenceAgent {
@@ -12,10 +12,13 @@ class ActiveInferenceAgent {
     private int $nObservations;
     private int $nActions;
     private array $beliefs;
-    private array $priorBeliefs;
+    private array $dVector;    // P(s) - prior over the first state
+    private array $prior;      // prior used by the latest belief update
+    private array $nextPrior;  // prior for the next belief update
+    private ?int $lastObservation = null;
     private array $aMatrix;  // P(o|s) - observation likelihood
     private array $bMatrix;  // P(s'|s,a) - state transitions
-    private array $cVector;  // P(o) - observation preferences
+    private array $cVector;  // log preferences over observations, up to a constant
     private float $precision;
     private float $learningRate;
 
@@ -37,8 +40,25 @@ class ActiveInferenceAgent {
         $this->learningRate = $learningRate;
 
         $this->initializeGenerativeModel();
-        $this->beliefs = $this->priorBeliefs;
+        $this->resetBeliefs();
         $this->beliefHistory[] = $this->beliefs;
+    }
+
+    /**
+     * Replace the generative model and return to its prior. The model is indexed
+     * $a[observation][state] and $b[action][state][next state].
+     */
+    public function setGenerativeModel(array $a, array $b, array $c, array $d): void {
+        $this->aMatrix = $a;
+        $this->bMatrix = $b;
+        $this->cVector = $c;
+        $this->dVector = $d;
+        $this->resetBeliefs();
+    }
+
+    private function resetBeliefs(): void {
+        $this->beliefs = $this->prior = $this->nextPrior = $this->dVector;
+        $this->lastObservation = null;
     }
 
     /**
@@ -78,16 +98,16 @@ class ActiveInferenceAgent {
             }
         }
 
-        // Initialize C vector (observation preferences)
+        // Initialize C vector (log preferences: higher is preferred)
         $this->cVector = [];
         for ($o = 0; $o < $this->nObservations; $o++) {
-            $this->cVector[$o] = ($o === 0) ? 0.0 : 0.5;
+            $this->cVector[$o] = ($o === 0) ? 0.5 : 0.0;
         }
 
         // Initialize D vector (prior beliefs)
-        $this->priorBeliefs = [];
+        $this->dVector = [];
         for ($s = 0; $s < $this->nStates; $s++) {
-            $this->priorBeliefs[$s] = 1.0 / $this->nStates;
+            $this->dVector[$s] = 1.0 / $this->nStates;
         }
     }
 
@@ -101,16 +121,21 @@ class ActiveInferenceAgent {
         // Compute posterior: P(s|o) ∝ P(o|s) * P(s)
         $posterior = [];
         for ($s = 0; $s < $this->nStates; $s++) {
-            $posterior[$s] = $likelihood[$s] * $this->beliefs[$s];
+            $posterior[$s] = $likelihood[$s] * $this->nextPrior[$s];
         }
 
         // Normalize
         $sum = array_sum($posterior);
-        if ($sum > 0) {
-            for ($s = 0; $s < $this->nStates; $s++) {
-                $this->beliefs[$s] = $posterior[$s] / $sum;
-            }
+        if ($sum <= 0) {
+            throw new DomainException('The model gives this observation no probability');
         }
+        $this->prior = $this->nextPrior;
+        for ($s = 0; $s < $this->nStates; $s++) {
+            $this->beliefs[$s] = $posterior[$s] / $sum;
+        }
+        // Unless an action is taken, the next observation is about the same state.
+        $this->nextPrior = $this->beliefs;
+        $this->lastObservation = $observation;
 
         // Store in history
         $this->beliefHistory[] = $this->beliefs;
@@ -125,8 +150,7 @@ class ActiveInferenceAgent {
         $bestAction = 0;
 
         for ($action = 0; $action < $this->nActions; $action++) {
-            $predictedBeliefs = $this->predictBeliefs($action);
-            $efe = $this->calculateExpectedFreeEnergy($predictedBeliefs);
+            $efe = $this->calculateExpectedFreeEnergy($action);
 
             if ($efe < $minEfe) {
                 $minEfe = $efe;
@@ -154,34 +178,47 @@ class ActiveInferenceAgent {
     }
 
     /**
-     * Calculate expected free energy for predicted beliefs
+     * Planning: G(a) = KL[q(o|a) || p(o)] + E_q(s'|a)[H[P(o|s')]] (risk + ambiguity)
      */
-    private function calculateExpectedFreeEnergy(array $predictedBeliefs): float {
-        $efe = 0.0;
+    public function calculateExpectedFreeEnergy(int $action): float {
+        $predictedBeliefs = $this->predictBeliefs($action);
+        $logNorm = log(array_sum(array_map('exp', $this->cVector)));
+        $risk = 0.0;
+        $ambiguity = 0.0;
 
-        for ($s = 0; $s < $this->nStates; $s++) {
-            if ($predictedBeliefs[$s] > 0) {
-                // KL divergence between predicted beliefs and prior
-                $efe += $predictedBeliefs[$s] * log($predictedBeliefs[$s] / $this->priorBeliefs[$s]);
+        for ($o = 0; $o < $this->nObservations; $o++) {
+            $qO = 0.0;
+            for ($s = 0; $s < $this->nStates; $s++) {
+                $likelihood = $this->aMatrix[$o][$s];
+                $qO += $likelihood * $predictedBeliefs[$s];
+                if ($likelihood > 0) {
+                    $ambiguity -= $predictedBeliefs[$s] * $likelihood * log($likelihood);
+                }
+            }
+            if ($qO > 0) {
+                $risk += $qO * (log($qO) - ($this->cVector[$o] - $logNorm));
             }
         }
 
-        return $efe * $this->precision;
+        return $risk + $ambiguity;
     }
 
     /**
-     * Calculate current variational free energy
+     * Perception: F = E_q[ln q(s) - ln p(s) - ln P(o|s)] for the latest observation
      */
-    public function calculateFreeEnergy(): float {
-        $fe = 0.0;
-
-        for ($s = 0; $s < $this->nStates; $s++) {
-            if ($this->beliefs[$s] > 0) {
-                $fe += $this->beliefs[$s] * log($this->beliefs[$s] / $this->priorBeliefs[$s]);
-            }
+    public function calculateVariationalFreeEnergy(): float {
+        if ($this->lastObservation === null) {
+            throw new LogicException('Variational free energy needs an observation');
         }
 
-        $this->freeEnergyHistory[] = $fe;
+        $fe = 0.0;
+        for ($s = 0; $s < $this->nStates; $s++) {
+            $q = $this->beliefs[$s];
+            if ($q > 0) {
+                $likelihood = $this->aMatrix[$this->lastObservation][$s];
+                $fe += $q * (log($q) - log($this->prior[$s]) - log($likelihood));
+            }
+        }
         return $fe;
     }
 
@@ -191,7 +228,8 @@ class ActiveInferenceAgent {
     public function step(int $observation): int {
         $this->updateBeliefs($observation);
         $action = $this->selectAction();
-        $this->calculateFreeEnergy();
+        $this->freeEnergyHistory[] = $this->calculateVariationalFreeEnergy();
+        $this->nextPrior = $this->predictBeliefs($action);  // the state after the action
         return $action;
     }
 
@@ -205,10 +243,10 @@ class ActiveInferenceAgent {
         // Update A matrix
         $this->aMatrix[$observation][$maxState] += $this->learningRate;
 
-        // Renormalize row
-        $rowSum = array_sum($this->aMatrix[$observation]);
-        for ($s = 0; $s < $this->nStates; $s++) {
-            $this->aMatrix[$observation][$s] /= $rowSum;
+        // Renormalize P(o|s) over the observations of that state
+        $columnSum = array_sum(array_column($this->aMatrix, $maxState));
+        for ($o = 0; $o < $this->nObservations; $o++) {
+            $this->aMatrix[$o][$maxState] /= $columnSum;
         }
     }
 
@@ -306,6 +344,38 @@ class ActiveInferenceAgent {
  * Demonstration class
  */
 class ActiveInferenceDemo {
+    /**
+     * Run the agent on the model of ../FREE_ENERGY.md. Observations and actions are
+     * printed counting from 1.
+     */
+    public static function runReferenceCheck(): void {
+        $b = [];
+        foreach ([0.9, 0.1] as $a => $stay) {
+            for ($s = 0; $s < 4; $s++) {
+                $b[$a][$s] = array_fill(0, 4, 0.0);
+                $b[$a][$s][$s] = $stay;
+                $b[$a][$s][($s + 1) % 4] = 1 - $stay;
+            }
+        }
+        $agent = new ActiveInferenceAgent(4, 3, 2);
+        $agent->setGenerativeModel(
+            [[0.8, 0.1, 0.1, 0.3], [0.1, 0.8, 0.1, 0.4], [0.1, 0.1, 0.8, 0.3]],
+            $b, [0.0, 0.5, 0.0], [0.25, 0.25, 0.25, 0.25]
+        );
+
+        $list = fn(array $values): string =>
+            '[' . implode(', ', array_map(fn($v) => sprintf('%.4f', $v), $values)) . ']';
+        echo "Reference check (see FREE_ENERGY.md):\n";
+        foreach ([1, 2, 3, 1, 2] as $i => $observation) {
+            $action = $agent->step($observation - 1);
+            $efe = [$agent->calculateExpectedFreeEnergy(0), $agent->calculateExpectedFreeEnergy(1)];
+            printf("Cycle %d: Observation=%d, VFE=%.4f, EFE=%s, Action=%d, Beliefs=%s\n",
+                $i + 1, $observation, $agent->calculateVariationalFreeEnergy(), $list($efe),
+                $action + 1, $list($agent->getBeliefs()));
+        }
+        echo "\n";
+    }
+
     public static function run(): void {
         echo "🧠 Active Inference PHP Implementation\n";
         echo "=====================================\n\n";
@@ -415,6 +485,7 @@ if (basename(__FILE__) === basename($_SERVER['PHP_SELF'] ?? __FILE__)) {
     set_error_handler(function (int $severity, string $message, string $file, int $line): bool {
         throw new ErrorException($message, 0, $severity, $file, $line);
     });
+    ActiveInferenceDemo::runReferenceCheck();
     ActiveInferenceDemo::run();
     ActiveInferenceDemo::runMultiAgentDemo();
 }

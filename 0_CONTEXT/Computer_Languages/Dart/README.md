@@ -1,21 +1,22 @@
-# Active Inference - Dart Implementation
+# Active Inference in Dart
 
-## Overview
+A discrete active inference agent: exact belief updating, and a choice between two actions.
 
-Active Inference implementation using Dart with null safety, demonstrating belief updating and free energy minimization.
+## Files
 
-## Features
+- [`active_inference.dart`](active_inference.dart): the agent and the demo
+- [`run.sh`](run.sh): builds and runs the port
 
-- Bayesian belief updating
-- KL divergence free energy calculation
-- Softmax policy selection
-- Null-safe type system
+## Free energy
 
-## Requirements
+Perception minimizes variational free energy and planning minimizes expected free
+energy, as defined in [FREE_ENERGY.md](../FREE_ENERGY.md). The demo runs the agent on the shared
+reference model and prints the same five lines as
+[`free_energy_reference.py`](../free_energy_reference.py).
 
-- Dart SDK 2.12+
+## Running
 
-## Usage
+Needs the Dart SDK, version 3 or later.
 
 ```bash
 ./run.sh

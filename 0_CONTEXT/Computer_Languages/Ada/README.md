@@ -1,35 +1,29 @@
-# Active Inference Implementation in Ada
+# Active Inference in Ada
 
-This directory contains an Ada implementation of the Active Inference framework, emphasizing safety, reliability, and strong typing for safety-critical applications.
+A discrete active inference agent: exact belief updating, and a choice between two actions.
 
-## Overview
+## Files
 
-The Ada implementation provides:
-- Strong compile-time guarantees
-- Real-time performance characteristics
-- Safety-critical reliability features
-- Contract-based programming
+- [`active_inference.ads`](active_inference.ads): the agent, as a protected object
+- [`active_inference.adb`](active_inference.adb): its implementation
+- [`demo.adb`](demo.adb): the demo
+- [`run.sh`](run.sh): builds and runs the port
 
-## Core Components
+## Free energy
 
-- **Agent Package**: Main active inference agent implementation
-- **Generative_Model**: A, B, C, D matrix representations
-- **Inference_Engine**: Bayesian belief updating algorithms
-- **Environment**: External world interaction interface
+Perception minimizes variational free energy and planning minimizes expected free
+energy, as defined in [FREE_ENERGY.md](../FREE_ENERGY.md). The demo runs the agent on the shared
+reference model and prints the same five lines as
+[`free_energy_reference.py`](../free_energy_reference.py).
 
-## Building and Running
+## Running
+
+Needs GNAT.
 
 ```bash
-# Using GNAT
-gnatmake active_inference.adb
-./active_inference
+./run.sh
 ```
 
-## Dependencies
+## License
 
-- GNAT Ada compiler
-- Ada standard library
-
-## Architecture
-
-The implementation follows Ada's package structure with strong encapsulation and type safety. The agent uses tasking for concurrent belief updates and action selection.
+CC BY 4.0

@@ -1,39 +1,29 @@
-# Active Inference Implementation in Elixir
+# Active Inference in Elixir
 
-This directory contains an Elixir implementation of the Active Inference framework, leveraging the Erlang VM for concurrency and fault-tolerance.
+A discrete active inference agent: exact belief updating, and a choice between two actions.
 
-## Overview
+## Files
 
-The Elixir implementation provides:
-- Concurrent agent processes
-- Fault-tolerant belief updates
-- Distributed computation capabilities
-- OTP patterns and supervision trees
+- [`lib/active_inference/agent.ex`](lib/active_inference/agent.ex): the agent, as a GenServer
+- [`demo.exs`](demo.exs): the demo
+- [`mix.exs`](mix.exs): the Mix project
+- [`run.sh`](run.sh): builds and runs the port
 
-## Core Components
+## Free energy
 
-- **lib/agent.ex**: Main active inference agent using GenServer
-- **lib/generative_model.ex**: A, B, C, D matrix representations
-- **lib/inference.ex**: Bayesian belief updating algorithms
-- **lib/environment.ex**: External world interaction interface
+Perception minimizes variational free energy and planning minimizes expected free
+energy, as defined in [FREE_ENERGY.md](../FREE_ENERGY.md). The demo runs the agent on the shared
+reference model and prints the same five lines as
+[`free_energy_reference.py`](../free_energy_reference.py).
 
 ## Running
 
-```bash
-# Using Mix
-mix deps.get
-mix run
+Needs Elixir 1.14 or later.
 
-# Interactive mode
-iex -S mix
+```bash
+./run.sh
 ```
 
-## Dependencies
+## License
 
-- Elixir 1.14+
-- Erlang/OTP 25+
-- Matrix library (optional)
-
-## Architecture
-
-The implementation uses Elixir's actor model with GenServer processes for individual agents. Each agent runs in its own process, enabling concurrent belief updates and action selection. The system uses OTP supervision trees for fault tolerance.
+CC BY 4.0

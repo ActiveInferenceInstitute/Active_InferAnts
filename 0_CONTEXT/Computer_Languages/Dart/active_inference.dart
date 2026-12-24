@@ -1,123 +1,107 @@
 /// Active Inference Implementation in Dart
 ///
-/// Demonstrates belief updating, free energy minimization, and policy
-/// selection using Dart's class system and null safety.
+/// Perception minimizes variational free energy and planning minimizes expected
+/// free energy, as defined in ../FREE_ENERGY.md.
+library;
+
 import 'dart:math';
 
 class ActiveInferenceAgent {
-  final int nStates;
-  final int nObs;
-  final int nActions;
-  final double precision;
-  List<double> beliefs;
-  List<List<double>> A; // observation model
-  List<List<double>> B; // transition model
-  List<double> C;       // preferences
-  List<double> D;       // prior
-  final Random _rng;
+  List<double> beliefs = List.filled(4, 0.25);
+  List<double> prior = List.filled(4, 0.25);
 
-  ActiveInferenceAgent({
-    required this.nStates,
-    required this.nObs,
-    required this.nActions,
-    this.precision = 1.0,
-    int? seed,
-  })  : _rng = Random(seed ?? 42),
-        beliefs = List.filled(nStates, 1.0 / nStates),
-        D = List.filled(nStates, 1.0 / nStates),
-        C = List.generate(nObs, (i) => i == 0 ? 1.0 : 0.2),
-        A = List.generate(
-            nObs, (i) => List.generate(nStates, (j) => 1.0 / nObs)),
-        B = List.generate(
-            nStates, (i) => List.generate(nStates, (j) => 1.0 / nStates)) {
-    // Bias A matrix diagonal
-    for (int i = 0; i < min(nObs, nStates); i++) {
-      A[i][i] = 0.8;
-    }
-    _normalizeColumns(A);
-    _normalizeList(C);
-  }
+  /// P(o|s), indexed [observation][state]
+  final List<List<double>> a = [
+    [0.8, 0.1, 0.1, 0.3],
+    [0.1, 0.8, 0.1, 0.4],
+    [0.1, 0.1, 0.8, 0.3],
+  ];
 
-  void _normalizeList(List<double> v) {
-    double s = v.fold(0.0, (a, b) => a + b);
-    if (s > 1e-10) for (int i = 0; i < v.length; i++) v[i] /= s;
-  }
+  /// Per action: probability of staying, and of moving to the next state
+  final List<List<double>> b = [
+    [0.9, 0.1],
+    [0.1, 0.9],
+  ];
 
-  void _normalizeColumns(List<List<double>> m) {
-    int cols = m[0].length;
-    for (int j = 0; j < cols; j++) {
-      double s = 0;
-      for (int i = 0; i < m.length; i++) s += m[i][j];
-      if (s > 1e-10) for (int i = 0; i < m.length; i++) m[i][j] /= s;
-    }
-  }
+  /// Log preferences over observations
+  final List<double> c = [0.0, 0.5, 0.0];
 
+  static double _sum(Iterable<double> v) => v.fold(0.0, (x, y) => x + y);
+
+  /// Exact posterior q(s) proportional to P(o|s) p(s)
   void updateBeliefs(int observation) {
-    for (int s = 0; s < nStates; s++) {
-      beliefs[s] *= A[observation][s];
-    }
-    _normalizeList(beliefs);
+    final joint = [
+      for (int s = 0; s < prior.length; s++) a[observation - 1][s] * prior[s]
+    ];
+    final total = _sum(joint);
+    beliefs = [for (final p in joint) p / total];
   }
 
-  double calculateFreeEnergy() {
-    double fe = 0;
-    for (int s = 0; s < nStates; s++) {
-      if (beliefs[s] > 1e-10 && D[s] > 1e-10) {
-        fe += beliefs[s] * log(beliefs[s] / D[s]);
+  /// Perception: F = E_q[ln q(s) - ln p(s) - ln P(o|s)]
+  double calculateVariationalFreeEnergy(int observation) {
+    double vfe = 0;
+    for (int s = 0; s < beliefs.length; s++) {
+      final q = beliefs[s];
+      if (q > 0) {
+        vfe += q * (log(q) - log(prior[s]) - log(a[observation - 1][s]));
       }
     }
-    return fe;
+    return vfe;
   }
 
-  int selectAction() {
-    List<double> efe = List.filled(nActions, 0.0);
-    for (int a = 0; a < nActions; a++) {
-      for (int s = 0; s < nStates; s++) {
-        double predObs = 0;
-        for (int o = 0; o < nObs; o++) predObs += A[o][s] * C[o];
-        efe[a] += beliefs[s] * (-predObs);
+  /// q(s'|a)
+  List<double> predictBeliefs(int action) {
+    final [stay, advance] = b[action - 1];
+    final n = beliefs.length;
+    return [
+      for (int s = 0; s < n; s++)
+        stay * beliefs[s] + advance * beliefs[(s + n - 1) % n]
+    ];
+  }
+
+  /// Planning: G(a) = KL[q(o|a) || p(o)] + E_q(s'|a)[H[P(o|s')]]
+  double calculateExpectedFreeEnergy(int action) {
+    final predicted = predictBeliefs(action);
+    final logNorm = log(_sum(c.map(exp)));
+    double risk = 0, ambiguity = 0;
+    for (int o = 0; o < a.length; o++) {
+      double qO = 0;
+      for (int s = 0; s < predicted.length; s++) {
+        final likelihood = a[o][s];
+        qO += likelihood * predicted[s];
+        ambiguity -= predicted[s] * likelihood * log(likelihood);
       }
+      risk += qO * (log(qO) - (c[o] - logNorm));
     }
-    // Softmax
-    double maxEfe = efe.reduce(max);
-    List<double> probs =
-        efe.map((e) => exp(-precision * (e - maxEfe))).toList();
-    _normalizeList(probs);
-
-    double r = _rng.nextDouble();
-    double cumulative = 0;
-    for (int a = 0; a < nActions; a++) {
-      cumulative += probs[a];
-      if (r <= cumulative) return a;
-    }
-    return nActions - 1;
+    return risk + ambiguity;
   }
 
-  String beliefsStr() =>
-      beliefs.map((b) => b.toStringAsFixed(3)).toList().toString();
+  /// One perception-action cycle; the predicted beliefs become the next prior.
+  ({double vfe, List<double> efe, int action}) step(int observation) {
+    updateBeliefs(observation);
+    final vfe = calculateVariationalFreeEnergy(observation);
+    final efe = [
+      for (int action = 1; action <= b.length; action++)
+        calculateExpectedFreeEnergy(action)
+    ];
+    final action = efe.indexOf(efe.reduce(min)) + 1;
+    prior = predictBeliefs(action);
+    return (vfe: vfe, efe: efe, action: action);
+  }
 }
 
+String formatList(List<double> values) =>
+    '[${values.map((v) => v.toStringAsFixed(4)).join(', ')}]';
+
 void main() {
-  print('=== Active Inference in Dart ===');
-  print('Belief Updating & Free Energy Minimization\n');
+  print('Dart Active Inference Demo');
 
-  final agent =
-      ActiveInferenceAgent(nStates: 4, nObs: 3, nActions: 2, seed: 42);
-  final rng = Random(42);
-
-  print('Initial beliefs: ${agent.beliefsStr()}\n');
-
-  for (int t = 0; t < 10; t++) {
-    int obs = rng.nextInt(agent.nObs);
-    agent.updateBeliefs(obs);
-    int action = agent.selectAction();
-    double fe = agent.calculateFreeEnergy();
-
-    print('Step ${(t + 1).toString().padLeft(2)} | '
-        'Obs: $obs | Action: $action | '
-        'FE: ${fe.toStringAsFixed(4)} | '
-        'Beliefs: ${agent.beliefsStr()}');
+  final agent = ActiveInferenceAgent();
+  const observations = [1, 2, 3, 1, 2];
+  for (int i = 0; i < observations.length; i++) {
+    final r = agent.step(observations[i]);
+    print('Cycle ${i + 1}: Observation=${observations[i]}, '
+        'VFE=${r.vfe.toStringAsFixed(4)}, EFE=${formatList(r.efe)}, '
+        'Action=${r.action}, Beliefs=${formatList(agent.beliefs)}');
   }
-
-  print('\n✅ Dart Active Inference simulation complete');
 }

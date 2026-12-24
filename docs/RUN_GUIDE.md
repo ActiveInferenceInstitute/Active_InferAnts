@@ -9,7 +9,7 @@ only gate; a green local run is not proof that a hosted job has run.
 
 ## Environment
 
-Use uv 0.13.7, the version installed by the pinned Institute composite action.
+Use uv 0.13.6, the version that `run.sh` requires.
 Dependencies are declared in `pyproject.toml`; the universal `uv.lock` is shared
 by local setup and every CI interpreter. Refresh it with `uv lock` after an
 intentional dependency change.

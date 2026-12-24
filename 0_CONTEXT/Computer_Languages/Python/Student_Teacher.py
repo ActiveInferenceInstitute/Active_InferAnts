@@ -4,11 +4,13 @@ Active Inference Student-Teacher POMDP Implementation.
 Demonstrates core active inference concepts:
 - Generative model with A, B, C, D matrices
 - Bayesian belief updating
-- Expected free energy minimization
+- Variational free energy, which perception minimizes
+- Expected free energy, which planning minimizes
 - Policy selection via softmax
 - Teacher-student knowledge interaction
 
-Reference implementation for the Active InferAnts multi-language framework.
+Reference implementation for the Active InferAnts multi-language framework. The
+free energies are defined in ../FREE_ENERGY.md.
 """
 
 import logging
@@ -17,7 +19,7 @@ from typing import Optional
 
 import numpy as np
 from numpy.typing import NDArray
-from scipy.special import softmax
+from scipy.special import softmax, xlogy
 import matplotlib
 matplotlib.use('Agg')  # Use non-interactive backend
 import matplotlib.pyplot as plt
@@ -63,7 +65,7 @@ class StudentTeacherPOMDP:
     Generative model:
         A: Likelihood matrix P(o|s), shape (n_observations, n_states)
         B: Transition tensor P(s'|s, a), shape (n_states, n_states, n_actions)
-        C: Preference vector over observations, shape (n_observations,)
+        C: Log preferences over observations, up to a constant, shape (n_observations,)
         D: Prior belief over initial states, shape (n_states,)
     """
 
@@ -89,6 +91,10 @@ class StudentTeacherPOMDP:
         # Prior and posterior beliefs
         self.D: NDArray[np.float64] = np.ones(n_states) / n_states
         self.d: NDArray[np.float64] = np.copy(self.D)
+        # Prior used by the latest belief update, and the one for the next update
+        self.prior: NDArray[np.float64] = np.copy(self.D)
+        self.next_prior: NDArray[np.float64] = np.copy(self.D)
+        self.last_observation: Optional[int] = None
 
         # Teacher model
         self.teacher = TeacherModel(n_states)
@@ -100,11 +106,15 @@ class StudentTeacherPOMDP:
 
     def update_beliefs(self, observation: int) -> None:
         """Bayesian belief update: posterior proportional to P(o|s) * prior."""
-        likelihood = self.A[observation, :]
-        self.d = self.d * likelihood
-        total = np.sum(self.d)
-        if total > 0:
-            self.d /= total
+        joint = self.A[observation, :] * self.next_prior
+        total = np.sum(joint)
+        if total <= 0:
+            raise ValueError(f"The model gives observation {observation} no probability")
+        self.prior = self.next_prior
+        self.d = joint / total
+        # Unless an action is taken, the next observation is about the same state.
+        self.next_prior = self.d
+        self.last_observation = observation
         logger.debug("Beliefs updated for obs=%d", observation)
 
     def get_action(self, action_probs: NDArray[np.float64]) -> int:
@@ -114,34 +124,50 @@ class StudentTeacherPOMDP:
     def step(self, action: int) -> int:
         """Execute one perception-action cycle: transition, observe, update."""
         new_state = np.random.choice(self.n_states, p=self.B[:, np.argmax(self.d), action])
+        self.next_prior = self.predict_beliefs(action)
         observation = np.random.choice(self.n_observations, p=self.A[:, new_state])
         self.teacher.update_knowledge(new_state)
         self.update_beliefs(observation)
         logger.debug("Step: action=%d, new_state=%d, obs=%d", action, new_state, observation)
         return observation
 
-    def calculate_free_energy(self, action_idx: int) -> float:
-        """
-        Compute (negative) expected free energy for a single action.
+    def predict_beliefs(self, action_idx: int) -> NDArray[np.float64]:
+        """Predict beliefs after an action: q(s'|a)."""
+        return np.dot(self.B[:, :, action_idx], self.d)
 
-        Returns negative EFE so that argmax selects the best action.
-        Uses np.clip for numerical stability to avoid log(0).
+    def calculate_variational_free_energy(self) -> float:
         """
-        expected_states = np.dot(self.B[:, :, action_idx], self.d)
+        Compute the variational free energy, which perception minimizes.
+
+        F = E_q[ln q(s) - ln p(s) - ln P(o|s)] for the latest observation, in nats.
+        """
+        if self.last_observation is None:
+            raise ValueError("Variational free energy needs an observation")
+        held = self.d > 0
+        q = self.d[held]
+        likelihood = self.A[self.last_observation, held]
+        return float(np.sum(q * (np.log(q) - np.log(self.prior[held]) - np.log(likelihood))))
+
+    def calculate_expected_free_energy(self, action_idx: int) -> float:
+        """
+        Compute the expected free energy of an action, which planning minimizes.
+
+        G(a) = KL[q(o|a) || p(o)] + E_q(s'|a)[H[P(o|s')]], risk plus ambiguity, in
+        nats. The log preferences are ln p(o) = ln softmax(C).
+        """
+        expected_states = self.predict_beliefs(action_idx)
         expected_observations = np.dot(self.A, expected_states)
+        log_preferences = self.C - np.log(np.sum(np.exp(self.C)))
 
-        pragmatic = np.dot(expected_observations, self.C)
-        kl = np.sum(expected_states * np.log(
-            np.clip(expected_states, 1e-16, None) / np.clip(self.D, 1e-16, None)
-        ))
-
-        free_energy = -(pragmatic + kl)
-        return free_energy
+        risk = np.sum(xlogy(expected_observations, expected_observations)
+                      - expected_observations * log_preferences)
+        ambiguity = -np.sum(xlogy(self.A, self.A) @ expected_states)
+        return float(risk + ambiguity)
 
     def infer_policy(self) -> NDArray[np.float64]:
         """Compute softmax policy distribution over actions via EFE minimization."""
-        F = np.array([self.calculate_free_energy(a) for a in range(self.n_actions)])
-        pi = softmax(F)
+        efe = [self.calculate_expected_free_energy(a) for a in range(self.n_actions)]
+        pi = softmax(-np.array(efe))
         return pi
 
     def plot_matrices(self, output_folder: str = 'output') -> None:
@@ -212,7 +238,31 @@ class StudentTeacherPOMDP:
         plt.close()
 
 
+def run_reference_check() -> None:
+    """Run the agent on the model of ../FREE_ENERGY.md, counting from 1."""
+    agent = StudentTeacherPOMDP(4, 3, 2)
+    agent.A = np.array([[0.8, 0.1, 0.1, 0.3], [0.1, 0.8, 0.1, 0.4], [0.1, 0.1, 0.8, 0.3]])
+    stay = np.eye(4)
+    advance = np.roll(stay, 1, axis=0)
+    agent.B = np.stack([p * stay + (1 - p) * advance for p in (0.9, 0.1)], axis=2)
+    agent.C = np.array([0.0, 0.5, 0.0])
+
+    print("Reference check (see FREE_ENERGY.md):")
+    for cycle, observation in enumerate([1, 2, 3, 1, 2], 1):
+        agent.update_beliefs(observation - 1)
+        vfe = agent.calculate_variational_free_energy()
+        efe = [agent.calculate_expected_free_energy(a) for a in range(2)]
+        action = agent.get_action(agent.infer_policy())
+        agent.next_prior = agent.predict_beliefs(action)
+        print(
+            f"Cycle {cycle}: Observation={observation}, VFE={vfe:.4f}, "
+            f"EFE=[{', '.join(f'{g:.4f}' for g in efe)}], Action={action + 1}, "
+            f"Beliefs=[{', '.join(f'{q:.4f}' for q in agent.d)}]"
+        )
+
+
 if __name__ == '__main__':
+    run_reference_check()
     logging.basicConfig(
         level=logging.INFO,
         format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'

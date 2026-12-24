@@ -1,22 +1,22 @@
-# Active Inference - PowerShell Implementation
+# Active Inference in PowerShell
 
-## Overview
+A discrete active inference agent: exact belief updating, and a choice between two actions.
 
-Active Inference implementation using PowerShell 5+ classes with .NET integration for belief updating and free energy minimization.
+## Files
 
-## Features
+- [`active_inference.ps1`](active_inference.ps1): the agent and the demo
+- [`run.sh`](run.sh): builds and runs the port
 
-- Bayesian belief updating
-- KL divergence free energy
-- Softmax policy selection
-- .NET Math integration
-- PowerShell class system
+## Free energy
 
-## Requirements
+Perception minimizes variational free energy and planning minimizes expected free
+energy, as defined in [FREE_ENERGY.md](../FREE_ENERGY.md). The demo runs the agent on the shared
+reference model and prints the same five lines as
+[`free_energy_reference.py`](../free_energy_reference.py).
 
-- PowerShell 5.1+ or PowerShell Core (pwsh)
+## Running
 
-## Usage
+Needs PowerShell 7. `run.sh` also accepts Windows PowerShell, which has not been checked.
 
 ```bash
 ./run.sh

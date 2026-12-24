@@ -2,186 +2,168 @@ import java.util.*;
 import java.util.stream.Collectors;
 
 /**
- * Represents an individual ant with beliefs about the environment.
+ * A discrete generative model.
+ *
+ * @param a P(o|s), indexed [observation][state]
+ * @param b P(s'|s,a), indexed [action][state][next state]
+ * @param c log preferences over observations, up to a constant
+ * @param d prior over the first state
+ */
+record GenerativeModel(double[][] a, double[][][] b, double[] c, double[] d) {
+}
+
+/**
+ * An ant that perceives by minimizing variational free energy and plans by minimizing
+ * expected free energy, as defined in ../FREE_ENERGY.md.
  */
 class Ant {
-    private double freeEnergy;
-    private Map<String, Double> beliefs;
-    private Map<String, Double> observations;
-    private Map<String, Double> priors;
-    private final double precision;
+    static final List<String> CUES = List.of("food", "pheromone", "danger");
+    static final List<String> ACTIONS = List.of("forage", "return", "communicate", "explore");
 
-    /**
-     * Initializes a new Ant with default priors and precision.
-     */
+    /** The ant is in one of three places, each with its usual cue, and prefers food. */
+    private static final GenerativeModel FORAGING = new GenerativeModel(
+            new double[][] {{0.8, 0.1, 0.1}, {0.1, 0.8, 0.1}, {0.1, 0.1, 0.8}},
+            new double[][][] {
+                {{0.7, 0.2, 0.1}, {0.5, 0.4, 0.1}, {0.3, 0.2, 0.5}},
+                {{0.1, 0.8, 0.1}, {0.1, 0.8, 0.1}, {0.1, 0.7, 0.2}},
+                {{0.4, 0.5, 0.1}, {0.2, 0.7, 0.1}, {0.1, 0.4, 0.5}},
+                {{0.4, 0.3, 0.3}, {0.4, 0.3, 0.3}, {0.4, 0.4, 0.2}}
+            },
+            new double[] {2.0, 1.0, 0.0},
+            new double[] {1.0 / 3, 1.0 / 3, 1.0 / 3});
+
+    private final GenerativeModel model;
+    private double[] beliefs;
+    private double[] prior;      // prior used by the latest belief update
+    private double[] nextPrior;  // prior for the next belief update
+    private int lastObservation = -1;
+
     public Ant() {
-        this.freeEnergy = 0.0;
-        this.beliefs = new HashMap<>();
-        this.observations = new HashMap<>();
-        this.priors = initializePriors();
-        this.precision = 1.0;
+        this(FORAGING);
+    }
+
+    public Ant(GenerativeModel model) {
+        this.model = model;
+        this.beliefs = model.d();
+        this.prior = model.d();
+        this.nextPrior = model.d();
+    }
+
+    public double[] getBeliefs() {
+        return beliefs.clone();
     }
 
     /**
-     * Initializes prior probabilities for different environmental factors.
+     * Updates the beliefs to the exact posterior, q(s) proportional to P(o|s) p(s).
      *
-     * @return A map of priors.
+     * @param observation The index of the observation.
      */
-    private Map<String, Double> initializePriors() {
-        Map<String, Double> priors = new HashMap<>();
-        priors.put("food", 0.5);
-        priors.put("pheromone", 0.5);
-        priors.put("danger", 0.1);
-        return Collections.unmodifiableMap(priors);
-    }
-
-    /**
-     * Updates the ant's beliefs based on new observations using Bayesian inference.
-     *
-     * @param newObservations The latest environmental observations.
-     */
-    public void updateBeliefs(Map<String, Double> newObservations) {
-        for (Map.Entry<String, Double> entry : newObservations.entrySet()) {
-            String key = entry.getKey();
-            double observedValue = entry.getValue();
-            double priorBelief = priors.getOrDefault(key, 0.0);
-            double likelihood = calculateLikelihood(observedValue, priorBelief);
-            double posterior = (likelihood * priorBelief) / 
-                               (likelihood * priorBelief + (1 - likelihood) * (1 - priorBelief));
-            beliefs.put(key, posterior);
+    public void updateBeliefs(int observation) {
+        double[] posterior = new double[nextPrior.length];
+        double evidence = 0.0;
+        for (int s = 0; s < posterior.length; s++) {
+            posterior[s] = model.a()[observation][s] * nextPrior[s];
+            evidence += posterior[s];
         }
-        this.observations = new HashMap<>(newObservations);
-    }
-
-    /**
-     * Calculates the likelihood of an observation given a belief.
-     *
-     * @param observation The observed value.
-     * @param belief      The current belief.
-     * @return The calculated likelihood.
-     */
-    private double calculateLikelihood(double observation, double belief) {
-        double variance = Math.pow(precision, 2);
-        return (1 / (Math.sqrt(2 * Math.PI) * precision)) *
-               Math.exp(-Math.pow(observation - belief, 2) / (2 * variance));
-    }
-
-    /**
-     * Minimizes the free energy based on accuracy and complexity.
-     */
-    public void minimizeFreeEnergy() {
-        double accuracy = calculateAccuracy();
-        double complexity = calculateComplexity();
-        this.freeEnergy = complexity - accuracy;
-    }
-
-    /**
-     * Calculates the accuracy term as the negative log-likelihood.
-     *
-     * @return The accuracy value.
-     */
-    private double calculateAccuracy() {
-        return observations.values().stream()
-                .mapToDouble(obs -> Math.log(calculateLikelihood(obs, beliefs.getOrDefault("food", priors.get("food")))))
-                .sum() * -1;
-    }
-
-    /**
-     * Calculates the complexity term as the Kullback-Leibler divergence between posterior and prior.
-     *
-     * @return The complexity value.
-     */
-    private double calculateComplexity() {
-        return beliefs.entrySet().stream()
-                .mapToDouble(entry -> entry.getValue() * Math.log(entry.getValue() / priors.get(entry.getKey())))
-                .sum();
-    }
-
-    /**
-     * Selects an action that minimizes the expected free energy.
-     *
-     * @return The chosen action.
-     */
-    public String selectAction() {
-        Map<String, Double> expectedFreeEnergies = new HashMap<>();
-        String[] actions = {"forage", "return", "communicate", "explore"};
-
-        for (String action : actions) {
-            double efe = calculateExpectedFreeEnergy(action);
-            expectedFreeEnergies.put(action, efe);
+        if (evidence <= 0.0) {
+            throw new IllegalArgumentException("The model gives this observation no probability");
         }
-
-        return expectedFreeEnergies.entrySet().stream()
-                .min(Map.Entry.comparingByValue())
-                .map(Map.Entry::getKey)
-                .orElse("explore");
-    }
-
-    /**
-     * Calculates the expected free energy for a given action.
-     *
-     * @param action The action to evaluate.
-     * @return The expected free energy.
-     */
-    private double calculateExpectedFreeEnergy(String action) {
-        Map<String, Double> predictedObservations = predictObservations(action);
-        double expectedAccuracy = calculateExpectedAccuracy(predictedObservations);
-        double expectedComplexity = calculateExpectedComplexity(predictedObservations);
-        return expectedComplexity - expectedAccuracy;
-    }
-
-    /**
-     * Predicts observations based on the current beliefs and the proposed action.
-     *
-     * @param action The action to predict.
-     * @return A map of predicted observations.
-     */
-    private Map<String, Double> predictObservations(String action) {
-        Map<String, Double> predicted = new HashMap<>(beliefs);
-
-        switch (action) {
-            case "forage":
-                predicted.put("food", predicted.getOrDefault("food", 0.0) * 1.2);
-                break;
-            case "return":
-                predicted.put("pheromone", predicted.getOrDefault("pheromone", 0.0) * 1.5);
-                break;
-            case "communicate":
-                predicted.put("pheromone", predicted.getOrDefault("pheromone", 0.0) * 1.3);
-                break;
-            case "explore":
-                predicted.put("food", predicted.getOrDefault("food", 0.0) * 1.1);
-                predicted.put("danger", predicted.getOrDefault("danger", 0.0) * 1.2);
-                break;
-            default:
-                break;
+        for (int s = 0; s < posterior.length; s++) {
+            posterior[s] /= evidence;
         }
+        prior = nextPrior;
+        beliefs = posterior;
+        // Unless an action is taken, the next observation is about the same state.
+        nextPrior = posterior;
+        lastObservation = observation;
+    }
 
+    /**
+     * Perception: F = E_q[ln q(s) - ln p(s) - ln P(o|s)] for the latest observation.
+     *
+     * @return The variational free energy, in nats.
+     */
+    public double calculateVariationalFreeEnergy() {
+        if (lastObservation < 0) {
+            throw new IllegalStateException("Variational free energy needs an observation");
+        }
+        double freeEnergy = 0.0;
+        for (int s = 0; s < beliefs.length; s++) {
+            double q = beliefs[s];
+            if (q > 0.0) {
+                freeEnergy += q * (Math.log(q) - Math.log(prior[s])
+                        - Math.log(model.a()[lastObservation][s]));
+            }
+        }
+        return freeEnergy;
+    }
+
+    /**
+     * Predicts beliefs after an action, q(s'|a).
+     */
+    private double[] predictBeliefs(int action) {
+        double[] predicted = new double[beliefs.length];
+        for (int s = 0; s < beliefs.length; s++) {
+            for (int next = 0; next < beliefs.length; next++) {
+                predicted[next] += beliefs[s] * model.b()[action][s][next];
+            }
+        }
         return predicted;
     }
 
     /**
-     * Calculates the expected accuracy for predicted observations.
+     * Planning: G(a) = KL[q(o|a) || p(o)] + E_q(s'|a)[H[P(o|s')]], risk plus ambiguity.
      *
-     * @param predictedObservations The predicted observations.
-     * @return The expected accuracy.
+     * @param action The index of the action to evaluate.
+     * @return The expected free energy, in nats.
      */
-    private double calculateExpectedAccuracy(Map<String, Double> predictedObservations) {
-        return predictedObservations.values().stream()
-                .mapToDouble(pred -> Math.log(calculateLikelihood(pred, beliefs.getOrDefault("food", priors.get("food")))))
-                .sum() * -1;
+    public double calculateExpectedFreeEnergy(int action) {
+        double[] predicted = predictBeliefs(action);
+        double logNorm = Math.log(Arrays.stream(model.c()).map(Math::exp).sum());
+        double risk = 0.0;
+        double ambiguity = 0.0;
+        for (int o = 0; o < model.a().length; o++) {
+            double qO = 0.0;
+            for (int s = 0; s < predicted.length; s++) {
+                double likelihood = model.a()[o][s];
+                qO += likelihood * predicted[s];
+                if (likelihood > 0.0) {
+                    ambiguity -= predicted[s] * likelihood * Math.log(likelihood);
+                }
+            }
+            if (qO > 0.0) {
+                risk += qO * (Math.log(qO) - (model.c()[o] - logNorm));
+            }
+        }
+        return risk + ambiguity;
     }
 
     /**
-     * Calculates the expected complexity for predicted observations.
+     * Selects the action with the least expected free energy.
      *
-     * @param predictedObservations The predicted observations.
-     * @return The expected complexity.
+     * @return The index of the action.
      */
-    private double calculateExpectedComplexity(Map<String, Double> predictedObservations) {
-        return predictedObservations.entrySet().stream()
-                .mapToDouble(entry -> entry.getValue() * Math.log(entry.getValue() / priors.get(entry.getKey())))
-                .sum();
+    public int selectAction() {
+        int best = 0;
+        for (int action = 1; action < model.b().length; action++) {
+            if (calculateExpectedFreeEnergy(action) < calculateExpectedFreeEnergy(best)) {
+                best = action;
+            }
+        }
+        return best;
+    }
+
+    /**
+     * Runs one perception-action cycle. The predicted beliefs become the next prior.
+     *
+     * @param observation The index of the observation.
+     * @return The index of the chosen action.
+     */
+    public int step(int observation) {
+        updateBeliefs(observation);
+        int action = selectAction();
+        nextPrior = predictBeliefs(action);
+        return action;
     }
 }
 
@@ -228,30 +210,34 @@ public class AntColony {
     public void runSimulation(int steps) {
         for (int step = 1; step <= steps; step++) {
             System.out.println("Step " + step);
+            double freeEnergy = 0.0;
             for (Ant ant : ants) {
                 // Active Inference loop
-                Map<String, Double> observations = getObservations();
-                ant.updateBeliefs(observations);
-                ant.minimizeFreeEnergy();
-                String action = ant.selectAction();
-                executeAction(action);
+                int action = ant.step(getObservation());
+                freeEnergy += ant.calculateVariationalFreeEnergy();
+                executeAction(Ant.ACTIONS.get(action));
             }
+            System.out.printf(Locale.ROOT, "Average variational free energy: %.3f%n",
+                    freeEnergy / ants.size());
             updateEnvironment();
         }
     }
 
     /**
-     * Generates observations based on the current environment state with added noise.
+     * Draws the cue an ant notices, with probability proportional to its strength.
      *
-     * @return A map of observations.
+     * @return The index of the cue in Ant.CUES.
      */
-    private Map<String, Double> getObservations() {
-        Map<String, Double> observations = new HashMap<>();
-        environment.forEach((key, value) -> {
-            double noise = (random.nextDouble() - 0.5) * 0.1;
-            observations.put(key, Math.max(0.0, Math.min(1.0, value + noise)));
-        });
-        return observations;
+    private int getObservation() {
+        double remaining = random.nextDouble()
+                * Ant.CUES.stream().mapToDouble(environment::get).sum();
+        for (int cue = 0; cue < Ant.CUES.size() - 1; cue++) {
+            remaining -= environment.get(Ant.CUES.get(cue));
+            if (remaining < 0) {
+                return cue;
+            }
+        }
+        return Ant.CUES.size() - 1;
     }
 
     /**
@@ -292,11 +278,47 @@ public class AntColony {
     }
 
     /**
+     * Runs an ant on the model of ../FREE_ENERGY.md. Observations and actions are printed
+     * counting from 1.
+     */
+    static void runReferenceCheck() {
+        double[] stay = {0.9, 0.1};
+        double[][][] b = new double[2][4][4];
+        for (int action = 0; action < 2; action++) {
+            for (int s = 0; s < 4; s++) {
+                b[action][s][s] = stay[action];
+                b[action][s][(s + 1) % 4] = 1 - stay[action];
+            }
+        }
+        Ant ant = new Ant(new GenerativeModel(
+                new double[][] {{0.8, 0.1, 0.1, 0.3}, {0.1, 0.8, 0.1, 0.4}, {0.1, 0.1, 0.8, 0.3}},
+                b, new double[] {0.0, 0.5, 0.0}, new double[] {0.25, 0.25, 0.25, 0.25}));
+
+        System.out.println("Reference check (see FREE_ENERGY.md):");
+        int[] observations = {1, 2, 3, 1, 2};
+        for (int i = 0; i < observations.length; i++) {
+            int action = ant.step(observations[i] - 1);
+            System.out.printf(Locale.ROOT,
+                    "Cycle %d: Observation=%d, VFE=%.4f, EFE=%s, Action=%d, Beliefs=%s%n",
+                    i + 1, observations[i], ant.calculateVariationalFreeEnergy(),
+                    format(ant.calculateExpectedFreeEnergy(0), ant.calculateExpectedFreeEnergy(1)),
+                    action + 1, format(ant.getBeliefs()));
+        }
+    }
+
+    private static String format(double... values) {
+        return Arrays.stream(values)
+                .mapToObj(v -> String.format(Locale.ROOT, "%.4f", v))
+                .collect(Collectors.joining(", ", "[", "]"));
+    }
+
+    /**
      * The main method to start the AntColony simulation.
      *
      * @param args Command-line arguments.
      */
     public static void main(String[] args) {
+        runReferenceCheck();
         AntColony colony = new AntColony(10);
         colony.runSimulation(100);
     }

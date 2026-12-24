@@ -1,145 +1,142 @@
 /**
  * Active Inference Implementation in Objective-C
  *
- * Demonstrates belief updating, free energy minimization, and policy
- * selection using Objective-C's object system and Foundation framework.
+ * Perception minimizes variational free energy and planning minimizes expected
+ * free energy, as defined in ../FREE_ENERGY.md.
  */
 #import <Foundation/Foundation.h>
 #include <math.h>
-#include <stdlib.h>
+#include <stdio.h>
 
-@interface ActiveInferenceAgent : NSObject
-@property (nonatomic) int nStates, nObs, nActions;
-@property (nonatomic) double precision;
-@property (nonatomic, strong) NSMutableArray<NSNumber *> *beliefs;
-@property (nonatomic, strong) NSMutableArray<NSNumber *> *prior;
-@property (nonatomic, strong) NSMutableArray<NSNumber *> *preferences;
-@property (nonatomic, strong) NSMutableArray<NSMutableArray<NSNumber *> *> *A;
-- (instancetype)initWithStates:(int)s obs:(int)o actions:(int)a;
+@interface ActiveInferenceAgent : NSObject {
+    NSArray *_beliefs, *_prior, *_A, *_B, *_C;
+}
+@property (nonatomic, copy) NSArray *beliefs;
+@property (nonatomic, copy) NSArray *prior;
+/** P(o|s), one row per observation */
+@property (nonatomic, copy) NSArray *A;
+/** Per action: probability of staying, and of moving to the next state */
+@property (nonatomic, copy) NSArray *B;
+/** Log preferences over observations */
+@property (nonatomic, copy) NSArray *C;
 - (void)updateBeliefsWithObservation:(int)obs;
-- (double)calculateFreeEnergy;
-- (int)selectAction;
-- (NSString *)beliefsString;
+- (double)variationalFreeEnergyForObservation:(int)obs;
+- (NSArray *)predictBeliefsForAction:(int)action;
+- (double)expectedFreeEnergyForAction:(int)action;
 @end
 
-@implementation ActiveInferenceAgent
+/* Plain accessors: the GNU runtime has no array subscripting. */
+static double at(NSArray *values, NSUInteger i) {
+    return [[values objectAtIndex:i] doubleValue];
+}
 
-- (instancetype)initWithStates:(int)s obs:(int)o actions:(int)a {
+static NSArray *row(NSArray *matrix, NSUInteger i) {
+    return [matrix objectAtIndex:i];
+}
+
+@implementation ActiveInferenceAgent
+@synthesize beliefs = _beliefs, prior = _prior, A = _A, B = _B, C = _C;
+
+- (instancetype)init {
     self = [super init];
     if (self) {
-        _nStates = s; _nObs = o; _nActions = a; _precision = 1.0;
-        _beliefs = [NSMutableArray arrayWithCapacity:s];
-        _prior = [NSMutableArray arrayWithCapacity:s];
-        for (int i = 0; i < s; i++) {
-            [_beliefs addObject:@(1.0 / s)];
-            [_prior addObject:@(1.0 / s)];
-        }
-        _preferences = [NSMutableArray arrayWithCapacity:o];
-        double pSum = 0;
-        for (int i = 0; i < o; i++) {
-            double v = (i == 0) ? 1.0 : 0.2;
-            [_preferences addObject:@(v)];
-            pSum += v;
-        }
-        for (int i = 0; i < o; i++)
-            _preferences[i] = @(_preferences[i].doubleValue / pSum);
-
-        _A = [NSMutableArray arrayWithCapacity:o];
-        for (int i = 0; i < o; i++) {
-            NSMutableArray *row = [NSMutableArray arrayWithCapacity:s];
-            for (int j = 0; j < s; j++)
-                [row addObject:@(1.0 / o)];
-            [_A addObject:row];
-        }
-        for (int i = 0; i < MIN(o, s); i++)
-            _A[i][i] = @(0.8);
-        // Normalize columns
-        for (int j = 0; j < s; j++) {
-            double sum = 0;
-            for (int i = 0; i < o; i++) sum += _A[i][j].doubleValue;
-            for (int i = 0; i < o; i++)
-                _A[i][j] = @(_A[i][j].doubleValue / sum);
-        }
+        self.beliefs = @[@0.25, @0.25, @0.25, @0.25];
+        self.prior = self.beliefs;
+        self.A = @[@[@0.8, @0.1, @0.1, @0.3],
+                   @[@0.1, @0.8, @0.1, @0.4],
+                   @[@0.1, @0.1, @0.8, @0.3]];
+        self.B = @[@[@0.9, @0.1],
+                   @[@0.1, @0.9]];
+        self.C = @[@0.0, @0.5, @0.0];
     }
     return self;
 }
 
+/** Exact posterior q(s) proportional to P(o|s) p(s) */
 - (void)updateBeliefsWithObservation:(int)obs {
+    NSArray *likelihood = row(self.A, obs - 1);
     double total = 0;
-    for (int s = 0; s < _nStates; s++) {
-        double v = _beliefs[s].doubleValue * _A[obs][s].doubleValue;
-        _beliefs[s] = @(v);
-        total += v;
-    }
-    if (total > 1e-10)
-        for (int s = 0; s < _nStates; s++)
-            _beliefs[s] = @(_beliefs[s].doubleValue / total);
+    for (NSUInteger s = 0; s < self.prior.count; s++)
+        total += at(likelihood, s) * at(self.prior, s);
+    NSMutableArray *posterior = [NSMutableArray array];
+    for (NSUInteger s = 0; s < self.prior.count; s++)
+        [posterior addObject:@(at(likelihood, s) * at(self.prior, s) / total)];
+    self.beliefs = posterior;
 }
 
-- (double)calculateFreeEnergy {
-    double fe = 0;
-    for (int s = 0; s < _nStates; s++) {
-        double b = _beliefs[s].doubleValue;
-        double d = _prior[s].doubleValue;
-        if (b > 1e-10 && d > 1e-10)
-            fe += b * log(b / d);
+/** Perception: F = E_q[ln q(s) - ln p(s) - ln P(o|s)] */
+- (double)variationalFreeEnergyForObservation:(int)obs {
+    double vfe = 0;
+    for (NSUInteger s = 0; s < self.beliefs.count; s++) {
+        double q = at(self.beliefs, s);
+        if (q > 0)
+            vfe += q * (log(q) - log(at(self.prior, s))
+                        - log(at(row(self.A, obs - 1), s)));
     }
-    return fe;
+    return vfe;
 }
 
-- (int)selectAction {
-    double efe[_nActions];
-    for (int a = 0; a < _nActions; a++) {
-        efe[a] = 0;
-        for (int s = 0; s < _nStates; s++) {
-            double predObs = 0;
-            for (int o = 0; o < _nObs; o++)
-                predObs += _A[o][s].doubleValue * _preferences[o].doubleValue;
-            efe[a] += _beliefs[s].doubleValue * (-predObs);
+/** q(s'|a) */
+- (NSArray *)predictBeliefsForAction:(int)action {
+    double stay = at(row(self.B, action - 1), 0);
+    double advance = at(row(self.B, action - 1), 1);
+    double previous = [[self.beliefs lastObject] doubleValue];
+    NSMutableArray *predicted = [NSMutableArray array];
+    for (NSNumber *q in self.beliefs) {
+        [predicted addObject:@(stay * [q doubleValue] + advance * previous)];
+        previous = [q doubleValue];
+    }
+    return predicted;
+}
+
+/** Planning: G(a) = KL[q(o|a) || p(o)] + E_q(s'|a)[H[P(o|s')]] */
+- (double)expectedFreeEnergyForAction:(int)action {
+    NSArray *predicted = [self predictBeliefsForAction:action];
+    double norm = 0;
+    for (NSNumber *c in self.C) norm += exp([c doubleValue]);
+    double risk = 0, ambiguity = 0;
+    for (NSUInteger o = 0; o < self.A.count; o++) {
+        double qO = 0;
+        for (NSUInteger s = 0; s < predicted.count; s++) {
+            double likelihood = at(row(self.A, o), s);
+            double p = at(predicted, s);
+            qO += likelihood * p;
+            ambiguity -= p * likelihood * log(likelihood);
         }
+        risk += qO * (log(qO) - (at(self.C, o) - log(norm)));
     }
-    double maxE = efe[0];
-    for (int a = 1; a < _nActions; a++) if (efe[a] > maxE) maxE = efe[a];
-    double probs[_nActions], pSum = 0;
-    for (int a = 0; a < _nActions; a++) {
-        probs[a] = exp(-_precision * (efe[a] - maxE));
-        pSum += probs[a];
-    }
-    for (int a = 0; a < _nActions; a++) probs[a] /= pSum;
-    double r = (double)arc4random() / UINT32_MAX;
-    double cum = 0;
-    for (int a = 0; a < _nActions; a++) {
-        cum += probs[a];
-        if (r <= cum) return a;
-    }
-    return _nActions - 1;
-}
-
-- (NSString *)beliefsString {
-    NSMutableArray *strs = [NSMutableArray array];
-    for (NSNumber *b in _beliefs)
-        [strs addObject:[NSString stringWithFormat:@"%.3f", b.doubleValue]];
-    return [NSString stringWithFormat:@"[%@]", [strs componentsJoinedByString:@", "]];
+    return risk + ambiguity;
 }
 @end
 
-int main(int argc, const char *argv[]) {
-    @autoreleasepool {
-        NSLog(@"=== Active Inference in Objective-C ===");
-        NSLog(@"Belief Updating & Free Energy Minimization\n");
-        ActiveInferenceAgent *agent =
-            [[ActiveInferenceAgent alloc] initWithStates:4 obs:3 actions:2];
-        srand(42);
-        NSLog(@"Initial beliefs: %@\n", [agent beliefsString]);
-        for (int t = 0; t < 10; t++) {
-            int obs = rand() % agent.nObs;
-            [agent updateBeliefsWithObservation:obs];
-            int action = [agent selectAction];
-            double fe = [agent calculateFreeEnergy];
-            NSLog(@"Step %2d | Obs: %d | Action: %d | FE: %6.4f | Beliefs: %@",
-                  t + 1, obs, action, fe, [agent beliefsString]);
+static NSString *formatList(NSArray *values) {
+    NSMutableArray *parts = [NSMutableArray array];
+    for (NSNumber *v in values)
+        [parts addObject:[NSString stringWithFormat:@"%.4f", [v doubleValue]]];
+    return [NSString stringWithFormat:@"[%@]", [parts componentsJoinedByString:@", "]];
+}
+
+int main(void) {
+    NSAutoreleasePool *pool = [[NSAutoreleasePool alloc] init];
+    printf("Objective-C Active Inference Demo\n");
+
+    ActiveInferenceAgent *agent = [[[ActiveInferenceAgent alloc] init] autorelease];
+    const int observations[] = {1, 2, 3, 1, 2};
+    for (int i = 0; i < 5; i++) {
+        [agent updateBeliefsWithObservation:observations[i]];
+        double vfe = [agent variationalFreeEnergyForObservation:observations[i]];
+        NSMutableArray *efe = [NSMutableArray array];
+        int best = 1;
+        for (int action = 1; action <= (int)agent.B.count; action++) {
+            [efe addObject:@([agent expectedFreeEnergyForAction:action])];
+            if (at(efe, action - 1) < at(efe, best - 1)) best = action;
         }
-        NSLog(@"\n✅ Objective-C Active Inference simulation complete");
+        printf("Cycle %d: Observation=%d, VFE=%.4f, EFE=%s, Action=%d, Beliefs=%s\n",
+               i + 1, observations[i], vfe, [formatList(efe) UTF8String], best,
+               [formatList(agent.beliefs) UTF8String]);
+        /* The predicted beliefs become the next prior. */
+        agent.prior = [agent predictBeliefsForAction:best];
     }
+    [pool drain];
     return 0;
 }

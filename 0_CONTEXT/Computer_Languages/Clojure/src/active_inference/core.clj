@@ -1,100 +1,86 @@
 (ns active-inference.core
-  (:require [clojure.core.matrix :as m]
-            [clojure.core.matrix.operators :as ops]))
+  "Active inference in Clojure. Perception minimizes variational free energy and
+  planning minimizes expected free energy, as defined in ../FREE_ENERGY.md."
+  (:require [clojure.string :as str]))
 
-;; Configuration constants
-(def num-states 4)
-(def num-observations 3)
-(def num-actions 2)
+(def generative-model
+  {:A [[0.8 0.1 0.1 0.3]    ; P(o|s), one row per observation
+       [0.1 0.8 0.1 0.4]
+       [0.1 0.1 0.8 0.3]]
+   :B [[0.9 0.1]            ; per action: probability of staying, of advancing
+       [0.1 0.9]]
+   :C [0.0 0.5 0.0]         ; log preferences over observations
+   :D [0.25 0.25 0.25 0.25]}) ; prior over the first state
 
-;; Create generative model components
-(defn create-generative-model
-  "Initialize A, B, C, D matrices for the generative model"
-  []
-  {:A (m/matrix [[0.8 0.1 0.1]   ; P(o=1|s)
-                 [0.1 0.8 0.1]   ; P(o=2|s)
-                 [0.1 0.1 0.8]]) ; P(o=3|s)
-   :B (m/matrix [[0.9 0.1]       ; P(s'|s=1,a)
-                 [0.1 0.9]])     ; P(s'|s=2,a)
-   :C (m/matrix [0.0 0.5 0.0])   ; Preferred observations
-   :D (m/matrix [0.5 0.5])})    ; Prior beliefs
-
-(defn normalize-vector
-  "Normalize a vector to sum to 1"
-  [v]
-  (let [sum (m/esum v)]
-    (if (> sum 0)
-      (ops// v sum)
-      (m/div v (count v)))))
+(defn- ln [x] (Math/log x))
+(defn- sum [xs] (reduce + xs))
+(defn- dot [xs ys] (sum (map * xs ys)))
 
 (defn update-beliefs
-  "Update beliefs using Bayesian inference: P(s|o) ∝ P(o|s) * P(s)"
-  [beliefs observation generative-model]
-  (let [likelihood (m/get-row (:A generative-model) (dec observation))
-        posterior (ops/* likelihood beliefs)]
-    (normalize-vector posterior)))
+  "Exact posterior q(s) proportional to P(o|s) p(s)."
+  [prior observation model]
+  (let [joint (map * (nth (:A model) (dec observation)) prior)
+        total (sum joint)]
+    (mapv #(/ % total) joint)))
+
+(defn calculate-variational-free-energy
+  "Perception: F = E_q[ln q(s) - ln p(s) - ln P(o|s)]."
+  [beliefs prior observation model]
+  (sum (map (fn [q p likelihood]
+              (if (pos? q) (* q (- (ln q) (ln p) (ln likelihood))) 0.0))
+            beliefs prior (nth (:A model) (dec observation)))))
+
+(defn predict-beliefs
+  "q(s'|a)."
+  [beliefs action model]
+  (let [[stay advance] (nth (:B model) (dec action))]
+    (mapv (fn [q previous] (+ (* stay q) (* advance previous)))
+          beliefs
+          (cons (last beliefs) (butlast beliefs)))))
 
 (defn calculate-expected-free-energy
-  "Calculate expected free energy for a given action"
-  [beliefs action generative-model]
-  (let [B (:B generative-model)
-        future-beliefs (m/mmul B (m/get-column B action))
-        future-beliefs (normalize-vector future-beliefs)]
-    (->> (map #(let [p-s (m/mget beliefs %)
-                     q-s (m/mget future-beliefs %)]
-                 (if (> q-s 0)
-                   (* p-s (- (Math/log p-s) (Math/log q-s)))
-                   0))
-             (range (m/row-count beliefs)))
-         (reduce +))))
-
-(defn select-action
-  "Select action that minimizes expected free energy"
-  [beliefs generative-model]
-  (->> (range num-actions)
-       (map #(vector % (calculate-expected-free-energy beliefs % generative-model)))
-       (sort-by second)
-       first
-       first))
+  "Planning: G(a) = KL[q(o|a) || p(o)] + E_q(s'|a)[H[P(o|s')]]."
+  [beliefs action model]
+  (let [predicted (predict-beliefs beliefs action model)
+        log-norm (ln (sum (map #(Math/exp %) (:C model))))]
+    (sum (map (fn [row preference]
+                (let [q-o (dot row predicted)
+                      risk (* q-o (- (ln q-o) (- preference log-norm)))
+                      ambiguity (- (dot (map #(* % (ln %)) row) predicted))]
+                  (+ risk ambiguity)))
+              (:A model) (:C model)))))
 
 (defn perception-action-cycle
-  "Complete perception-action cycle"
-  [beliefs observation generative-model]
-  (let [new-beliefs (update-beliefs beliefs observation generative-model)
-        action (select-action new-beliefs generative-model)]
-    {:beliefs new-beliefs
-     :action action}))
+  "Run one cycle. The predicted beliefs become the next prior."
+  [prior observation model]
+  (let [beliefs (update-beliefs prior observation model)
+        actions (range 1 (inc (count (:B model))))
+        efe (mapv #(calculate-expected-free-energy beliefs % model) actions)
+        action (inc (.indexOf ^java.util.List efe (apply min efe)))]
+    {:vfe (calculate-variational-free-energy beliefs prior observation model)
+     :efe efe
+     :action action
+     :beliefs beliefs
+     :prior (predict-beliefs beliefs action model)}))
 
-(defn initialize-agent
-  "Initialize agent with default parameters"
-  []
-  {:beliefs (normalize-vector (m/matrix (repeat num-states 1.0)))
-   :generative-model (create-generative-model)})
+(defn- format-list [values]
+  (str "[" (str/join ", " (map #(format "%.4f" %) values)) "]"))
 
 (defn run-simulation
-  "Run active inference simulation for specified steps"
-  [steps]
-  (loop [step 0
-         agent (initialize-agent)
-         observations (cycle [1 2 3 1 2])]
-    (if (>= step steps)
-      agent
-      (let [observation (nth observations step)
-            result (perception-action-cycle (:beliefs agent) observation (:generative-model agent))]
-        (println (str "Step " step ":"))
-        (println (str "  Observation: " observation))
-        (println (str "  Beliefs: " (vec (m/to-vector (:beliefs result)))))
-        (println (str "  Action: " (:action result)))
-        (println)
-        (recur (inc step)
-               {:beliefs (:beliefs result)
-                :generative-model (:generative-model agent)}
-               observations)))))
+  "Run the agent through a sequence of observations."
+  [observations]
+  (reduce (fn [prior [cycle observation]]
+            (let [{:keys [vfe efe action beliefs prior]}
+                  (perception-action-cycle prior observation generative-model)]
+              (println (format "Cycle %d: Observation=%d, VFE=%.4f, EFE=%s, Action=%d, Beliefs=%s"
+                               cycle observation vfe (format-list efe) action
+                               (format-list beliefs)))
+              prior))
+          (:D generative-model)
+          (map vector (iterate inc 1) observations)))
 
 (defn -main
   "Main entry point for the application"
-  [& args]
+  [& _args]
   (println "Clojure Active Inference Demo")
-  (println "============================")
-  (run-simulation 10)
-  (println "Simulation completed!"))
+  (run-simulation [1 2 3 1 2]))
