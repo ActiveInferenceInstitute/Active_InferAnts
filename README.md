@@ -167,6 +167,10 @@ then set `UV_OFFLINE=true`, `GNN_ROOT`, and `GNN_PYTHON`. The parser checkout
 is read-only and must match the pin. Its interpreter needs `numpy`,
 `defusedxml`, and `PyYAML`.
 
+**Hosted CI is currently unavailable.** GitHub Actions is unavailable for the
+organization, so `.github/workflows/ci.yml` does not run. Until hosted runs
+return, the local gate above on the exact PR head is the merge evidence.
+
 Record the tested commit and passing gate results on the PR. Verify that the
 GNN suite ran with zero skips, failures, or errors. Rerun the gate if the PR
 head changes and satisfy any required checks shown by GitHub before merging.
@@ -621,7 +625,7 @@ Active InferAnts includes a sophisticated testing framework that ensures reliabi
 ### Running Tests
 
 The repository's single check entry point is `./run.sh`; each arm is the exact
-command CI runs (see [`docs/RUN_GUIDE.md`](docs/RUN_GUIDE.md)). Before running
+command the `ci` workflow is written to run (see [`docs/RUN_GUIDE.md`](docs/RUN_GUIDE.md)). Before running
 `gnn`, `test-full`, `gate`, or `metrics`, install Node.js as described in
 [Local PR validation](#local-pr-validation):
 
@@ -723,7 +727,7 @@ python3 6_API/Knowledge_API.py
 - **Type Checking**: none configured — annotations are documentation, not a gate
 - **Testing**: pytest, selected by the `gnn` marker so `./run.sh test-fast` needs no GNN checkout
 - **Documentation**: MkDocs for the `docs/` hub, built strictly by `./run.sh docs`; FastAPI-generated OpenAPI for the APIs
-- **CI/CD**: GitHub Actions runs the same arms (`.github/workflows/ci.yml`, Python 3.12–3.14)
+- **CI/CD**: `.github/workflows/ci.yml` is written to run the same arms (Python 3.12–3.14); while hosted Actions is unavailable, the local gate is the evidence
 
 ### Contributing Guidelines
 
