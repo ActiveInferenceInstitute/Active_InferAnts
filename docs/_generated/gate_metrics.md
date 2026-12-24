@@ -9,7 +9,7 @@ with the arms executed through `./run.sh` exactly as CI executes them.
 Wall time is the arm's own wall clock, so it includes interpreter
 startup and the arm's subprocesses.
 
-Inventory refreshed 2026-12-22; the arm measurements and baseline retain their original provenance.
+Inventory refreshed 2026-12-23; the arm measurements and baseline retain their original provenance.
 
 ## Current arms
 
@@ -29,9 +29,9 @@ gnn-marked module to test-fast), so nothing is run twice by the gate.
 
 | Selection | Tests |
 |---|---:|
-| `pytest -m "not gnn"` (test-fast) | 198 |
+| `pytest -m "not gnn"` (test-fast) | 201 |
 | `pytest -m gnn` (gnn) | 11 |
-| `pytest` (test-full) | 209 |
+| `pytest` (test-full) | 212 |
 
 ## Repository inventory
 
@@ -138,14 +138,14 @@ distribution; no hosted-CI speedup is inferred.
   },
   "counts": {
     "docs_markdown": 95,
-    "tests_fast": 198,
-    "tests_full": 209,
+    "tests_fast": 201,
+    "tests_full": 212,
     "tests_gnn": 11,
     "tracked_markdown": 2371,
     "tracked_python": 279
   },
   "host": "Linux x86_64, Python 3.12.15",
-  "inventory_recorded": "2026-12-22",
+  "inventory_recorded": "2026-12-23",
   "out_of_scope": {
     "0_CONTEXT": "Found 8803 errors.",
     "1_PREPARE": "Found 321 errors.",
