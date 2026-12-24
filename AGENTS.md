@@ -32,7 +32,7 @@ Multi-language Active Inference framework for advanced AI research and applicati
 
 ## Tests and the gate
 
-`./run.sh` is the single entry point; no arguments runs fast tests, and CI calls its arms.
+`./run.sh` is the single entry point; no arguments runs fast tests, and the `ci` workflow calls its arms.
 The suite in `tests/` covers the `active_infer_ants/` package and both REST
 APIs; the GNN conformance module is described below.
 
@@ -78,7 +78,8 @@ fails when they are stale.
   with `./run.sh gnn`, which fetches the revision pinned in `gnn/upstream.json` (schema
   `gnn-importer-pin/v1`) into its own cache and runs both the strict script and the
   `gnn`-marked tests. A `GNN_ROOT` you set is read-only: the arm verifies it and refuses
-  instead of fetching, installing or deleting inside it. CI runs the same arm in the
+  instead of fetching, installing or deleting inside it. The `ci` workflow is
+  written to run the same arm in the
   `gnn-conformance` job, displayed as `gnn conformance (pinned)` (see
   [`.github/GNN.md`](.github/GNN.md)), so the pin is re-checked on every push and pull
   request. GNN's
