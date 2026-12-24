@@ -10,6 +10,7 @@
  * - Multi-agent coordination
  */
 
+import { runReferenceCheck } from './reference-check.js';
 import { ActiveInferenceAgent } from '../ActiveInferenceAgent.js';
 import {
     AgentConfig,
@@ -132,7 +133,6 @@ class AntColonyEnvironment {
                 nObservations: 3,
                 nActions: 4,
                 learningRate: 0.1,
-                uncertaintyWeight: 0.2,
                 precision: 1.0
             };
 
@@ -456,7 +456,6 @@ function runSingleAgentDemo(): void {
         nObservations: 3,
         nActions: 3,
         learningRate: 0.1,
-        uncertaintyWeight: 0.1,
         precision: 1.0
     };
 
@@ -503,7 +502,6 @@ function runErrorHandlingDemo(): void {
             nObservations: 3,
             nActions: 3,
             learningRate: 0.1,
-            uncertaintyWeight: 0.1,
             precision: 1.0
         };
         new ActiveInferenceAgent(invalidConfig);
@@ -518,7 +516,6 @@ function runErrorHandlingDemo(): void {
             nObservations: 2,
             nActions: 2,
             learningRate: 0.1,
-            uncertaintyWeight: 0.1,
             precision: 1.0
         };
         const agent = new ActiveInferenceAgent(validConfig);
@@ -537,6 +534,7 @@ export function main(): void {
     console.log("===========================================\n");
 
     try {
+        runReferenceCheck();
         runSingleAgentDemo();
         runAntColonyDemo();
         runErrorHandlingDemo();

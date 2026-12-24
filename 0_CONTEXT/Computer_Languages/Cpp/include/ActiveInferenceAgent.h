@@ -21,7 +21,6 @@ struct AgentConfig {
     int nObservations = 3;     ///< Number of observation types
     int nActions = 3;          ///< Number of possible actions
     double learningRate = 0.1;  ///< Learning rate for belief updates
-    double uncertaintyWeight = 0.1; ///< Weight for epistemic value
     double precision = 1.0;     ///< Precision parameter
     bool verbose = false;       ///< Enable verbose logging
 
@@ -34,7 +33,6 @@ struct AgentConfig {
         if (nObservations <= 0) throw std::invalid_argument("Number of observations must be positive");
         if (nActions <= 0) throw std::invalid_argument("Number of actions must be positive");
         if (learningRate <= 0 || learningRate > 1) throw std::invalid_argument("Learning rate must be in (0, 1]");
-        if (uncertaintyWeight < 0) throw std::invalid_argument("Uncertainty weight must be non-negative");
         if (precision <= 0) throw std::invalid_argument("Precision must be positive");
     }
 };
@@ -45,8 +43,8 @@ struct AgentConfig {
 struct FreeEnergy {
     double variational = 0.0;   ///< Variational free energy
     double expected = 0.0;      ///< Expected free energy
-    double pragmatic = 0.0;     ///< Pragmatic value
-    double epistemic = 0.0;     ///< Epistemic value
+    double pragmatic = 0.0;     ///< Pragmatic value E_q(o|a)[ln p(o)]
+    double epistemic = 0.0;     ///< Epistemic value: expected information gain
 
     /**
      * @brief Reset all values to zero
@@ -199,13 +197,18 @@ public:
     SimpleVector updateBeliefs(int observation);
 
     /**
-     * @brief Calculate variational free energy
-     * @return Current variational free energy
+     * @brief Calculate variational free energy, which perception minimizes
+     *
+     * F = E_q[ln q(s) - ln p(s) - ln P(o|s)] for the latest observation.
+     * @throws ActiveInferenceError before the first observation
      */
     double calculateVariationalFreeEnergy() const;
 
     /**
-     * @brief Calculate expected free energy for a given action
+     * @brief Calculate expected free energy, which planning minimizes
+     *
+     * G(a) = KL[q(o|a) || p(o)] + E_q(s'|a)[H[P(o|s')]]
+     *      = -(pragmatic value + epistemic value)
      * @param action The action index
      * @return Free energy components
      * @throws PolicySelectionError if calculation fails
@@ -245,6 +248,13 @@ public:
     const SimpleVector& getD() const { return D; }  // Prior
 
     /**
+     * @brief Replace the generative model and return to its prior
+     * @throws std::invalid_argument if the dimensions do not match the configuration
+     */
+    void setGenerativeModel(const SimpleMatrix& a, const std::vector<SimpleMatrix>& b,
+                            const SimpleVector& c, const SimpleVector& d);
+
+    /**
      * @brief Get agent history
      */
     const AgentHistory& getHistory() const { return history; }
@@ -268,10 +278,13 @@ private:
     AgentConfig config;                    ///< Agent configuration
     SimpleMatrix A;                        ///< Likelihood matrix p(o|s)
     std::vector<SimpleMatrix> B;           ///< Transition matrices p(s'|s,a)
-    SimpleVector C;                        ///< Preferences p(o)
+    SimpleVector C;                        ///< Log preferences ln p(o), up to a constant
     SimpleVector D;                        ///< Prior beliefs p(s)
 
     SimpleVector currentBeliefs;           ///< Current belief state
+    SimpleVector prior;                    ///< Prior p(s) used by the latest update
+    SimpleVector nextPrior;                ///< Prior for the next update
+    int lastObservation = -1;              ///< Observation of the latest update
     AgentHistory history;                  ///< Agent behavior history
     std::mt19937 rng;                      ///< Random number generator
 

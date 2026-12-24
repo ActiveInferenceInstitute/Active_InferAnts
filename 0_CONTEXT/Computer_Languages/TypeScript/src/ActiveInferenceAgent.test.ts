@@ -1,4 +1,5 @@
 import { ActiveInferenceAgent } from './ActiveInferenceAgent.js';
+import { runReferenceCheck } from './demos/reference-check.js';
 import { AgentConfig, BeliefUpdateError, PolicySelectionError } from './types.js';
 
 const config: AgentConfig = {
@@ -6,14 +7,13 @@ const config: AgentConfig = {
     nObservations: 3,
     nActions: 4,
     learningRate: 0.1,
-    uncertaintyWeight: 0.2,
     precision: 1.0
 };
 
 describe('ActiveInferenceAgent', () => {
-    it('keeps two observations distinct in a one-state model even with the largest finite weight', () => {
+    it('keeps two observations distinct in a one-state model', () => {
         const agent = new ActiveInferenceAgent({
-            ...config, nStates: 1, nObservations: 2, nActions: 1, uncertaintyWeight: Number.MAX_VALUE
+            ...config, nStates: 1, nObservations: 2, nActions: 1
         });
         const { A } = agent.getGenerativeModel();
         const preferred = A.get([0, 0]) as number;
@@ -25,8 +25,9 @@ describe('ActiveInferenceAgent', () => {
         expect(preferred + other).toBeCloseTo(1, 12);
         expect(agent.updateBeliefs(0).toArray()).toEqual([[1]]);
         const score = agent.calculateExpectedFreeEnergy(0);
-        expect(score.epistemic).toBe(0);
-        expect(score.expected).toBe(score.pragmatic);
+        // One state leaves nothing to learn, so only the preferences count.
+        expect(score.epistemic).toBeCloseTo(0, 12);
+        expect(score.expected).toBeCloseTo(-score.pragmatic, 12);
         expect(agent.selectAction()).toBe(0);
     });
 
@@ -120,51 +121,32 @@ describe('ActiveInferenceAgent', () => {
         expect(() => new ActiveInferenceAgent({ ...config, learningRate })).toThrow(BeliefUpdateError);
     });
 
-    it.each([NaN, Infinity, -Infinity, -0.1])('rejects uncertainty weight %p', uncertaintyWeight => {
-        expect(() => new ActiveInferenceAgent({ ...config, uncertaintyWeight })).toThrow(BeliefUpdateError);
+    it('matches the reference free energies', () => {
+        // The same numbers as free_energy_reference.py in the languages directory.
+        const cycles = runReferenceCheck(() => undefined);
+        const expected = [
+            { vfe: 1.1239, efe: [0.9033, 0.7093], action: 2 },
+            { vfe: 0.6524, efe: [0.7634, 0.9542], action: 1 },
+            { vfe: 1.6997, efe: [0.7739, 0.9279], action: 1 },
+            { vfe: 1.8708, efe: [0.7841, 0.7999], action: 1 },
+            { vfe: 1.0376, efe: [0.7843, 0.8338], action: 1 }
+        ];
+
+        expect(cycles).toHaveLength(expected.length);
+        for (const [i, cycle] of cycles.entries()) {
+            expect(cycle.vfe).toBeCloseTo(expected[i]!.vfe, 4);
+            cycle.efe.forEach((g, action) => expect(g).toBeCloseTo(expected[i]!.efe[action]!, 4));
+            expect(cycle.action).toBe(expected[i]!.action);
+        }
     });
 
-    it('rejects a finite weight above the three-state entropy limit', () => {
-        expect(() => new ActiveInferenceAgent({
-            ...config, nStates: 3, nObservations: 15, nActions: 2, uncertaintyWeight: 1.2e308
-        })).toThrow(BeliefUpdateError);
+    it('needs an observation before it has a variational free energy', () => {
+        expect(() => new ActiveInferenceAgent(config).calculateVariationalFreeEnergy()).toThrow(BeliefUpdateError);
     });
 
-    it('keeps scores finite and distinguishes actions just below the weight limit', () => {
-        const nStates = 3;
-        const uncertaintyWeight = (Number.MAX_VALUE / Math.log2(nStates)) * (1 - Number.EPSILON);
-        const agent = new ActiveInferenceAgent({ ...config, nStates, nObservations: 15, nActions: 2, uncertaintyWeight });
-
-        const left = agent.calculateExpectedFreeEnergy(0);
-        const right = agent.calculateExpectedFreeEnergy(1);
-        expect(left.expected / uncertaintyWeight).toBeCloseTo(-left.epistemic, 12);
-        expect(right.expected / uncertaintyWeight).toBeCloseTo(-right.epistemic, 12);
-        expect(left.expected).toBeLessThan(right.expected);
-        expect(agent.selectAction()).toBe(0);
-    });
-
-    it('scores the uniform exploration transition at the rounded weight limit', () => {
-        // Eight states give exactly three bits for the uniform transition; MAX_VALUE / 3 rounds up.
-        const nStates = 8;
-        const uncertaintyWeight = Number.MAX_VALUE / Math.log2(nStates);
-        const agent = new ActiveInferenceAgent({ ...config, nStates, nActions: 3, uncertaintyWeight });
-
-        const exploration = agent.calculateExpectedFreeEnergy(2);
-        expect(exploration.epistemic).toBe(3);
-        expect(exploration.expected).toBe(-Number.MAX_VALUE);
-        expect(agent.selectAction()).toBe(2);
-    });
-
-    it('bounds the uniform exploration score when five-state entropy rounds above its limit', () => {
-        const nStates = 5;
-        const maxEntropy = Math.log2(nStates);
-        const uncertaintyWeight = Number.MAX_VALUE / maxEntropy;
-        const agent = new ActiveInferenceAgent({ ...config, nStates, nActions: 3, uncertaintyWeight });
-
-        const exploration = agent.calculateExpectedFreeEnergy(2);
-        expect(exploration.epistemic).toBe(maxEntropy);
-        expect(exploration.expected).toBe(-Number.MAX_VALUE);
-        expect(agent.selectAction()).toBe(2);
+    it('rejects a generative model of other dimensions', () => {
+        const model = new ActiveInferenceAgent(config).getGenerativeModel();
+        expect(() => new ActiveInferenceAgent({ ...config, nStates: 3 }, model)).toThrow(BeliefUpdateError);
     });
 
     it.each([NaN, Infinity, -Infinity, -0.1, 0])('rejects precision %p', precision => {
@@ -172,12 +154,12 @@ describe('ActiveInferenceAgent', () => {
     });
 
     it('retains its checked configuration when the caller mutates their copies', () => {
-        const validConfig = { ...config, learningRate: 1, uncertaintyWeight: 0, precision: Number.MIN_VALUE };
+        const validConfig = { ...config, learningRate: 1, precision: Number.MIN_VALUE };
         const input = { ...validConfig };
         const agent = new ActiveInferenceAgent(input);
 
         Object.assign(input, { nStates: 0, nObservations: 0, nActions: 0, learningRate: NaN });
-        Object.assign(agent.getConfig(), { uncertaintyWeight: -1, precision: 0 });
+        Object.assign(agent.getConfig(), { learningRate: -1, precision: 0 });
 
         expect(agent.getConfig()).toEqual(validConfig);
         const action = agent.step(0);

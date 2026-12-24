@@ -4,6 +4,27 @@
 fprintf('🧠 Active Inference MATLAB/Octave Implementation\n');
 fprintf('===============================================\n\n');
 
+% Run the agent on the model of ../FREE_ENERGY.md
+A = [0.8 0.1 0.1 0.3; 0.1 0.8 0.1 0.4; 0.1 0.1 0.8 0.3];
+B = zeros(4, 4, 2);
+stay = [0.9 0.1];
+for a = 1:2
+    B(:, :, a) = stay(a) * eye(4) + (1 - stay(a)) * circshift(eye(4), 1);
+end
+agent = ActiveInferenceAgent(4, 3, 2);
+agent.setGenerativeModel(A, B, [0 0.5 0], [0.25 0.25 0.25 0.25]);
+
+fprintf('Reference check (see FREE_ENERGY.md):\n');
+observations = [1 2 3 1 2];
+for cycle = 1:numel(observations)
+    [agent, action] = agent.step(observations(cycle));
+    fprintf(['Cycle %d: Observation=%d, VFE=%.4f, EFE=[%.4f, %.4f], ' ...
+        'Action=%d, Beliefs=[%.4f, %.4f, %.4f, %.4f]\n'], cycle, observations(cycle), ...
+        agent.calculateVariationalFreeEnergy(), agent.calculateExpectedFreeEnergy(1), ...
+        agent.calculateExpectedFreeEnergy(2), action, agent.beliefs);
+end
+fprintf('\n');
+
 % Create agent
 n_states = 3;
 n_observations = 3;

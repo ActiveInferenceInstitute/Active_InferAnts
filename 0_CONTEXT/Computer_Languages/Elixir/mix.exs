@@ -13,15 +13,11 @@ defmodule ActiveInference.MixProject do
 
   def application do
     [
-      extra_applications: [:logger],
-      mod: {ActiveInference.Application, []}
+      extra_applications: [:logger]
     ]
   end
 
   defp deps do
-    [
-      # Add matrix library if needed
-      # {:matrix, "~> 0.3.0"}
-    ]
+    []
   end
 end

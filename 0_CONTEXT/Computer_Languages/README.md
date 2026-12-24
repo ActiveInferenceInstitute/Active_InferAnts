@@ -16,58 +16,72 @@ Active Inference is a framework for understanding perception, action, and learni
 
 ## Language Implementations
 
-| Language | Status | Description | Key Features | Dependencies |
-|----------|--------|-------------|--------------|--------------|
-| **Brainfuck** | ✅ Complete | Esoteric language implementation with sophisticated cognitive processes | Memory-efficient, minimalistic | None |
-| **C** | ✅ Complete | Low-level systems implementation | High performance, teacher-student model | Standard library only |
-| **C++** | ✅ Complete | Object-oriented implementation with templates | Generic programming, RAII, high performance | Standard library, Eigen (recommended) |
-| **C#** | ✅ Complete | .NET implementation with LINQ | Modern syntax, async support | .NET Standard |
-| **COBOL** | ✅ Complete | Enterprise legacy structured implementation | Fixed-point arithmetic, data division | GnuCOBOL |
-| **Common Lisp** | ✅ Complete | Symbolic computation implementation | S-expressions, CLOS, macros | SBCL/CLISP/ECL |
-| **D** | ✅ Complete | Systems metaprogramming implementation | Compile-time features, templates | DMD/LDC2/GDC |
-| **Dart** | ✅ Complete | Flutter ecosystem implementation | Null safety, class system | Dart SDK 2.12+ |
-| **Golang** | ✅ Complete | Concurrent agent-based simulation | Goroutines, channels, ant colony simulation | Standard library only |
-| **Groovy** | ✅ Complete | JVM scripting implementation | GDK enhancements, closures | Groovy 3.0+ |
-| **Haskell** | ✅ Complete | Functional programming approach | Pure functions, monads, type safety, lazy evaluation | Haskell Platform |
-| **Java** | ✅ Complete | Object-oriented ant colony simulation | JVM ecosystem, Bayesian inference | Standard library only |
-| **JavaScript** | ✅ Complete | Node.js implementation | Event-driven, npm ecosystem, ant colony simulation | Node.js, mathjs, plotly.js |
-| **Jock** | ✅ Complete | Functional language for distributed systems | Category theory, Urbit integration | Urbit runtime |
-| **Julia** | ✅ Complete | Scientific computing implementation | High-performance, RxInfer integration | Julia ecosystem |
-| **Kotlin** | ✅ Complete | Modern JVM language implementation | Concise syntax, coroutines, type safety | Kotlin/JVM, Gradle |
-| **MATLAB/Octave** | ✅ Complete | Matrix-based implementation | Signal processing, visualization, control systems | MATLAB/Octave |
-| **Objective-C** | ✅ Complete | Apple legacy Foundation implementation | NSMutableArray, message passing | Xcode CLT |
-| **Perl** | ✅ Complete | Dynamic language implementation | Text processing, CPAN modules | Standard library |
-| **PHP** | ✅ Complete | Web-oriented implementation | Web integration, Composer, modern PHP features | PHP 8.0+ |
-| **PowerShell** | ✅ Complete | Cross-platform automation implementation | .NET integration, pipeline | PowerShell 5.1+/pwsh |
-| **Python** | ✅ Complete | Scientific implementation with numpy | Rich ecosystem, Student-Teacher POMDP | numpy, scipy, matplotlib |
-| **R** | ✅ Complete | Statistical programming implementation | Statistical analysis, visualization, data export | R ecosystem |
-| **Ruby** | ✅ Complete | Dynamic object-oriented implementation | Elegant syntax, gems, metaprogramming | Ruby 2.5+ |
-| **Rust** | ✅ Complete | Systems programming implementation | Memory safety, performance | ndarray, thiserror |
-| **Scala** | ✅ Complete | Functional JVM language | Type system, functional programming | Scala ecosystem |
-| **Scheme** | ✅ Complete | SICP heritage functional implementation | R7RS, vectors, closures | Chibi-Scheme/Guile |
-| **Shell** | ✅ Complete | Command-line implementation with two states and two actions | System integration, pipes | bash 4.3+, bc |
-| **Solidity** | ✅ Complete | Blockchain smart contract implementation | WAD fixed-point, events, EVM | solc 0.8+ |
-| **SQL** | ✅ Complete | Database-driven implementation | Declarative programming, queries | SQLite/PostgreSQL |
-| **Swift** | ✅ Complete | Modern systems programming | Type safety, performance, Apple ecosystem | Swift ecosystem |
-| **Tcl** | ✅ Complete | Extensible scripting implementation | Dicts, dynamic typing, Tk toolkit | Tcl 8.5+ |
-| **TypeScript** | ✅ Complete | Typed JavaScript implementation | Static typing, comprehensive error handling | Node.js, TypeScript, mathjs |
-| **Ada** | ✅ Complete | Safety-critical systems implementation | Strong typing, concurrency, reliability | GNAT, Ada standard library |
-| **Assembly** | ✅ Complete | Low-level hardware implementation | Direct hardware control, optimization | NASM/GAS assembler |
-| **Clojure** | ✅ Complete | Functional Lisp implementation | Immutable data, JVM ecosystem | Leiningen, Clojure standard library |
-| **Crystal** | ✅ Complete | Ruby-like compiled implementation | Performance, type safety, macros | Crystal standard library |
-| **Elixir** | ✅ Complete | Distributed functional implementation | Erlang VM, fault-tolerance, OTP | Mix, Erlang ecosystem |
-| **Erlang** | ✅ Complete | Concurrent distributed implementation | Actor model, fault-tolerance | Erlang/OTP standard library |
-| **F#** | ✅ Complete | Functional .NET implementation | Type providers, async workflows | .NET Core, F# ecosystem |
-| **Fortran** | ✅ Complete | Scientific computing implementation | Numerical computing, performance | Fortran standard library |
-| **Lua** | ✅ Complete | Lightweight embeddable implementation | Fast, simple, extensible | Lua standard library |
-| **Nim** | ✅ Complete | Python-like systems implementation | Performance, expressiveness, macros | Nim standard library |
-| **OCaml** | ✅ Complete | Functional systems implementation | Type inference, performance | OCaml standard library |
-| **Odin** | ✅ Complete | Modern systems alternative to C | Manual memory management, SIMD | Odin compiler |
-| **Pascal** | ✅ Complete | Educational structured implementation | Clear syntax, teaching focused | Free Pascal, Lazarus |
-| **Prolog** | ✅ Complete | Logic programming implementation | Declarative, constraint solving | SWI-Prolog, constraint libraries |
-| **Racket** | ✅ Complete | Lisp dialect educational implementation | Language-oriented programming | Racket standard library |
-| **V** | ✅ Complete | Simple fast compiled implementation | C interop, data-oriented | V compiler |
-| **Zig** | ✅ Complete | Modern systems implementation | Safety, performance, C replacement | Zig standard library |
+All ports share one definition of variational and expected free energy, in
+[FREE_ENERGY.md](FREE_ENERGY.md), and one reference model. In the status column:
+
+- **✅ Checked**: on 23 December 2026 the port was run on Linux (x86-64), and its free
+  energies, actions and beliefs matched `free_energy_reference.py` to four decimals.
+- **⬜ Not checked**: written to the same definition, but no compiler was available, so it
+  has not been run.
+- **⬜ Does not run**: a sketch that no tool runs.
+- **➖ Runs, differs**: it runs, but does not compute these free energies. Its README says
+  what it computes instead.
+
+`tests/test_free_energy_reference.py` repeats the check for the ports whose tools are
+installed.
+
+| Language | Status | Description | Needs |
+|----------|--------|-------------|-------|
+| **Brainfuck** | ➖ Runs, differs | Byte arithmetic on a tape; does not compute these free energies | Python 3 and several packages |
+| **C** | ✅ Checked | An agent, and a teacher model | C compiler |
+| **C++** | ✅ Checked | An agent and an ant colony | C++17 compiler, CMake |
+| **C#** | ✅ Checked | An agent and an ant colony | .NET SDK 8+ |
+| **COBOL** | ✅ Checked | Paragraphs over floating-point tables | GnuCOBOL |
+| **Common Lisp** | ✅ Checked | A discrete agent | SBCL |
+| **D** | ✅ Checked | A discrete agent | LDC |
+| **Dart** | ✅ Checked | A discrete agent | Dart SDK 3+ |
+| **Golang** | ✅ Checked | A discrete agent, and two concurrent simulations without free energy | Go |
+| **Groovy** | ✅ Checked | A discrete agent | Groovy |
+| **Haskell** | ✅ Checked | A discrete agent and an ant colony | GHC |
+| **Java** | ✅ Checked | Ants that share an environment | Java 16+ |
+| **JavaScript** | ✅ Checked | An agent and an ant colony | Node.js, mathjs |
+| **Jock** | ⬜ Does not run | A sketch in another notation, and notes | None: nothing runs |
+| **Julia** | ✅ Checked | An agent and a colony; separate RxInfer experiments not checked | Julia 1.7+ |
+| **Kotlin** | ✅ Checked | An agent on the standard library | Java, kotlinc |
+| **MATLAB/Octave** | ✅ Checked | An agent that learns its likelihood; checked with Octave | MATLAB or Octave |
+| **Objective-C** | ✅ Checked | Foundation arrays; checked with GNUstep on Linux | Xcode CLT, or clang and GNUstep |
+| **Perl** | ✅ Checked | A discrete agent, and a loop without free energy | Perl 5 |
+| **PHP** | ✅ Checked | An agent that learns its likelihood | PHP 8.0+ |
+| **PowerShell** | ✅ Checked | A discrete agent | PowerShell 7 |
+| **Python** | ✅ Checked | Student-teacher decision process | NumPy, SciPy, Matplotlib |
+| **R** | ✅ Checked | R6 classes for an agent and an ant colony | R, R6 |
+| **Ruby** | ✅ Checked | An agent that learns its likelihood | Ruby 2.7+ |
+| **Rust** | ✅ Checked | An agent on ndarray that learns its model | Cargo, ndarray |
+| **Scala** | ✅ Checked | An agent on immutable collections | Scala or sbt |
+| **Scheme** | ✅ Checked | A discrete agent | Chibi-Scheme or Guile 3 |
+| **Shell** | ✅ Checked | Bash for the state and awk for the arithmetic | Bash 4.3+, awk |
+| **Solidity** | ✅ Checked | A contract in fixed-point arithmetic, run on an in-memory EVM | Node.js 22+, npm |
+| **SQL** | ✅ Checked | Views and a trigger that runs each cycle | SQLite 3.35+ with math functions |
+| **Swift** | ⬜ Not checked | An agent on value types | Swift 5.9+ |
+| **Tcl** | ✅ Checked | A discrete agent | Tcl 8.5+ |
+| **TypeScript** | ✅ Checked | A typed agent and an ant colony | Node.js, TypeScript, mathjs |
+| **Ada** | ✅ Checked | An agent as a protected object | GNAT |
+| **Assembly** | ✅ Checked | x86-64, with x87 logarithms | NASM, C compiler, x86-64 Linux |
+| **Clojure** | ✅ Checked | A discrete agent | Clojure or Leiningen |
+| **Crystal** | ✅ Checked | A discrete agent | Crystal |
+| **Elixir** | ✅ Checked | An agent as a GenServer | Elixir 1.14+ |
+| **Erlang** | ✅ Checked | An agent as a process | Erlang/OTP |
+| **F#** | ✅ Checked | A discrete agent | .NET SDK 8+ |
+| **Fortran** | ✅ Checked | A discrete agent | gfortran |
+| **Lua** | ✅ Checked | A discrete agent | Lua 5.3+ |
+| **Nim** | ✅ Checked | A discrete agent | Nim |
+| **OCaml** | ✅ Checked | A discrete agent | OCaml |
+| **Odin** | ⬜ Not checked | A discrete agent | Odin |
+| **Pascal** | ✅ Checked | A discrete agent | Free Pascal |
+| **Prolog** | ✅ Checked | A discrete agent | SWI-Prolog |
+| **Racket** | ✅ Checked | A discrete agent | Racket |
+| **V** | ⬜ Not checked | A discrete agent | V |
+| **Zig** | ✅ Checked | A discrete agent | Zig |
 
 ## Implementation Patterns
 
@@ -180,29 +194,9 @@ class ActiveInferenceAgent:
         pass
 ```
 
-## Advanced Features
-
-### Multi-Agent Systems
-
-Several implementations support multiple agents:
-
-- **Golang**: Concurrent goroutines with channels
-- **Java**: Thread-safe agent colonies
-- **Rust**: Async/await with tokio
-
-### Distributed Computing
-
-- **Jock**: Built for distributed Urbit networks
-- **Rust**: Async agents with message passing
-- **Golang**: Channel-based communication
-
-### Visualization
-
-- **Python**: matplotlib/seaborn plots
-- **Julia**: Plots.jl ecosystem
-- **Java**: JavaFX/Swing interfaces
-
 ## Performance Characteristics
+
+These ratings are rough expectations for each language, not measurements of the ports.
 
 | Language | Performance | Memory Usage | Concurrency | Ecosystem |
 |----------|-------------|--------------|-------------|-----------|

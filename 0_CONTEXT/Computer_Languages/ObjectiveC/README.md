@@ -1,22 +1,23 @@
-# Active Inference - Objective-C Implementation
+# Active Inference in Objective-C
 
-## Overview
+A discrete active inference agent: exact belief updating, and a choice between two actions.
 
-Active Inference implementation using Objective-C with Foundation framework, leveraging NSMutableArray and Objective-C's object system.
+## Files
 
-## Features
+- [`active_inference.m`](active_inference.m): the agent and the demo
+- [`run.sh`](run.sh): builds and runs the port
 
-- Bayesian belief updating
-- KL divergence free energy
-- Softmax policy selection
-- Foundation framework integration
+## Free energy
 
-## Requirements
+Perception minimizes variational free energy and planning minimizes expected free
+energy, as defined in [FREE_ENERGY.md](../FREE_ENERGY.md). The demo runs the agent on the shared
+reference model and prints the same five lines as
+[`free_energy_reference.py`](../free_energy_reference.py).
 
-- Xcode Command Line Tools (clang)
-- macOS/GNUstep
+## Running
 
-## Usage
+Needs the Xcode Command Line Tools on macOS, or clang, GCC's Objective-C runtime and
+GNUstep Base elsewhere. It has been checked with GNUstep on Linux, not on macOS.
 
 ```bash
 ./run.sh

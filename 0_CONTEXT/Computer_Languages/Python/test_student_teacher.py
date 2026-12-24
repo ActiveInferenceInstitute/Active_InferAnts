@@ -39,10 +39,10 @@ def test_belief_update_shifts_distribution():
 
 
 def test_free_energy_returns_finite():
-    """Free energy must be a finite number for all actions."""
+    """Expected free energy must be a finite number for all actions."""
     pomdp = StudentTeacherPOMDP(4, 3, 2)
     for action_idx in range(pomdp.n_actions):
-        fe = pomdp.calculate_free_energy(action_idx)
+        fe = pomdp.calculate_expected_free_energy(action_idx)
         assert np.isfinite(fe), f"Free energy is {fe} for action {action_idx}"
     print("✅ test_free_energy_returns_finite passed")
 
@@ -53,9 +53,30 @@ def test_free_energy_numerical_stability():
     # Set beliefs to be very peaked (near-zero for most states)
     pomdp.d = np.array([1e-20, 1e-20, 1.0 - 2e-20, 1e-20])
     for action_idx in range(pomdp.n_actions):
-        fe = pomdp.calculate_free_energy(action_idx)
+        fe = pomdp.calculate_expected_free_energy(action_idx)
         assert np.isfinite(fe), f"Free energy NaN/Inf with peaked beliefs: {fe}"
     print("✅ test_free_energy_numerical_stability passed")
+
+
+def test_infer_policy_prefers_the_preferred_observation():
+    """The policy must favour the action that leads to preferred observations."""
+    pomdp = StudentTeacherPOMDP(2, 2, 2)
+    pomdp.A = np.array([[0.9, 0.1], [0.1, 0.9]])
+    pomdp.B[:, :, 0] = np.array([[0.9, 0.9], [0.1, 0.1]])  # leads to state 0
+    pomdp.B[:, :, 1] = np.array([[0.1, 0.1], [0.9, 0.9]])  # leads to state 1
+    pomdp.C = np.array([0.0, 2.0])
+    pi = pomdp.infer_policy()
+    assert pi[1] > pi[0], f"Policy {pi} avoids the preferred observation"
+    print("✅ test_infer_policy_prefers_the_preferred_observation passed")
+
+
+def test_variational_free_energy_is_surprise_for_the_exact_posterior():
+    """With the exact posterior, F equals -ln P(o)."""
+    pomdp = StudentTeacherPOMDP(4, 3, 2)
+    evidence = float(np.dot(pomdp.A[1], pomdp.D))
+    pomdp.update_beliefs(1)
+    assert np.isclose(pomdp.calculate_variational_free_energy(), -np.log(evidence))
+    print("✅ test_variational_free_energy_is_surprise_for_the_exact_posterior passed")
 
 
 def test_infer_policy_valid_distribution():
@@ -139,6 +160,8 @@ if __name__ == '__main__':
         test_belief_update_shifts_distribution,
         test_free_energy_returns_finite,
         test_free_energy_numerical_stability,
+        test_infer_policy_prefers_the_preferred_observation,
+        test_variational_free_energy_is_surprise_for_the_exact_posterior,
         test_infer_policy_valid_distribution,
         test_get_action_returns_valid_index,
         test_step_returns_valid_observation,

@@ -16,22 +16,18 @@ fi
 
 echo "✅ Java found: $(java --version | head -1)"
 
-# Check if Leiningen is installed
-if ! command -v lein &> /dev/null; then
-    echo "❌ Error: Leiningen not found"
-    echo "Please install Leiningen from: https://leiningen.org/"
+# Leiningen downloads the Clojure version in project.clj; an installed
+# clojure command runs the same file without a download.
+echo "🚀 Running Clojure active inference simulation..."
+if command -v clojure &> /dev/null; then
+    clojure -e '(load-file "src/active_inference/core.clj") (active-inference.core/-main)'
+elif command -v lein &> /dev/null; then
+    lein run
+else
+    echo "❌ Error: neither clojure nor Leiningen found"
+    echo "Please install Clojure from: https://clojure.org/guides/install_clojure"
     exit 1
 fi
-
-echo "✅ Leiningen found: $(lein version)"
-
-# Install dependencies
-echo "📦 Installing dependencies..."
-lein deps
-
-# Run the simulation
-echo "🚀 Running Clojure active inference simulation..."
-lein run
 
 echo ""
 echo "✅ Clojure simulation completed successfully!"

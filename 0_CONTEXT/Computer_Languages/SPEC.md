@@ -59,6 +59,8 @@ Multi-language Active Inference implementations across 50 programming languages.
 - 📁 `V/`
 - 📁 `Zig/`
 - 📄 `languages.json` — Canonical language registry
+- 📄 `FREE_ENERGY.md` — The free energies all ports use, and the reference check
+- 📄 `free_energy_reference.py` — Reference values for that check
 
 ## Version
 

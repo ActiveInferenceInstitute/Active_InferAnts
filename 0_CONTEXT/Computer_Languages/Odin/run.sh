@@ -25,7 +25,7 @@ echo "✅ Odin compiler found: $(odin --version)"
 
 # Run the simulation
 echo "🚀 Running Odin active inference simulation..."
-odin run active_inference.odin
+odin run active_inference.odin -file
 
 echo ""
 echo "✅ Odin simulation completed successfully!"

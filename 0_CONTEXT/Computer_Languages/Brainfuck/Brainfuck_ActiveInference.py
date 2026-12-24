@@ -2,9 +2,13 @@
 Brainfuck code for active inference simulation.
 
 This Brainfuck program simulates a sophisticated active inference process,
-demonstrating the concept of minimizing expected free energy through an
+illustrating the idea of reducing a prediction error through an
 intricate perception-action loop. The simulation incorporates multiple
 cognitive processes, including attention, memory, anticipation, and learning.
+
+Cell 3 is called free energy, but it is a sum of bytes (prediction error, action and
+uncertainty). It is neither the variational nor the expected free energy defined in
+../FREE_ENERGY.md, which need logarithms and probabilities.
 
 Brainfuck commands:
 >  - increment the data pointer
@@ -288,6 +292,15 @@ class BrainfuckInterpreter:
             self._handle_output()
         elif command == ',':
             self._handle_input()
+
+    def _handle_output(self) -> None:
+        """Log the byte at the data pointer."""
+        logging.info("Output from cell %d: %d", self.pointer, self.tape[self.pointer])
+
+    def _handle_input(self) -> None:
+        """Read one byte of input, or 0 at the end of the input."""
+        character = sys.stdin.read(1)
+        self.tape[self.pointer] = ord(character) % 256 if character else 0
 
     def _generate_simulation_results(self) -> Dict[str, List[float]]:
         """Generate final simulation results."""

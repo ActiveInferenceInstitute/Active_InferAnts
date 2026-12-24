@@ -48,8 +48,7 @@ npm start
 const agent = new ActiveInferenceAgent({
     nStates: 3,           // Number of hidden states
     nObservations: 3,     // Number of observation types
-    nActions: 3,          // Number of possible actions
-    uncertaintyWeight: 0.1 // Epistemic value weighting
+    nActions: 3           // Number of possible actions
 });
 
 // Perception-action cycle
@@ -61,7 +60,9 @@ const action = agent.step(observation);
 
 - `updateBeliefs(observation)`: Bayesian belief updating
 - `selectAction()`: Expected free energy minimization
-- `calculateVariationalFreeEnergy()`: Free energy computation
+- `calculateVariationalFreeEnergy()`: Free energy of the beliefs, given the latest observation
+- `calculateExpectedFreeEnergy(action)`: Free energy expected after an action
+- `setGenerativeModel({ A, B, C, D })`: Replace the default model
 - `step(observation)`: Complete perception-action cycle
 
 ## Ant Colony Simulation
@@ -113,28 +114,16 @@ The implementation uses a standard POMDP-like generative model:
 
 - **A Matrix**: Likelihood mapping (observations given states)
 - **B Matrix**: State transition probabilities (states given actions)
-- **C Vector**: Preferences over observations
+- **C Vector**: Log preferences over observations, up to a constant
 - **D Vector**: Prior beliefs about initial states
 
-### Free Energy Minimization
+### Free Energies
 
-Active inference minimizes variational free energy:
-
-```
-F = E_q[ln q(s) - ln p(o,s)]
-```
-
-Where:
-- `q(s)`: Current beliefs about states
-- `p(o,s)`: Likelihood of observations given states
-
-### Expected Free Energy
-
-Actions are selected by minimizing expected free energy:
-
-```
-G(π) = E_{q(s'|π)}[ln q(s'|π) - ln p(o'|s')] + γ H[q(s'|π)]
-```
+Perception minimizes variational free energy, `F = E_q[ln q(s) - ln p(s) - ln P(o|s)]`,
+and planning minimizes expected free energy, `G(a) = KL[q(o|a) || p(o)] + E_q(s'|a)[H[P(o|s')]]`.
+Both are in nats. [FREE_ENERGY.md](../FREE_ENERGY.md) defines them for all ports. The demo
+starts with the shared reference model, and prints the same five lines as
+[`free_energy_reference.py`](../free_energy_reference.py).
 
 ## Performance
 

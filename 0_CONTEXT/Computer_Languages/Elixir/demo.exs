@@ -1,33 +1,21 @@
-#!/usr/bin/env elixir
-
 # Active Inference Demo in Elixir
 
 IO.puts("Elixir Active Inference Demo")
 IO.puts("============================")
 
-# Start the agent
 {:ok, _pid} = ActiveInference.Agent.start_link()
 
-# Initialize
-:ok = ActiveInference.Agent.initialize()
+format = fn values ->
+  "[" <> Enum.map_join(values, ", ", &:erlang.float_to_binary(&1, decimals: 4)) <> "]"
+end
 
-# Display initial beliefs
-beliefs = ActiveInference.Agent.get_beliefs()
-IO.puts("Initial Beliefs: #{inspect(beliefs)}")
+for {observation, cycle} <- Enum.with_index([1, 2, 3, 1, 2], 1) do
+  %{vfe: vfe, efe: efe, action: action, beliefs: beliefs} =
+    ActiveInference.Agent.step(observation)
 
-# Run simulation
-Enum.each(1..10, fn cycle ->
-  IO.puts("\nCycle #{cycle}:")
-
-  # Simulate observation (cycle through different observations)
-  observation = rem(cycle - 1, 3) + 1
-
-  # Perform perception-action cycle
-  {new_beliefs, action} = ActiveInference.Agent.step(observation)
-
-  IO.puts("  Observation: #{observation}")
-  IO.puts("  Updated Beliefs: #{inspect(new_beliefs)}")
-  IO.puts("  Selected Action: #{action}")
-end)
-
-IO.puts("\nDemo completed successfully!")
+  IO.puts(
+    "Cycle #{cycle}: Observation=#{observation}, " <>
+      "VFE=#{:erlang.float_to_binary(vfe, decimals: 4)}, EFE=#{format.(efe)}, " <>
+      "Action=#{action}, Beliefs=#{format.(beliefs)}"
+  )
+end

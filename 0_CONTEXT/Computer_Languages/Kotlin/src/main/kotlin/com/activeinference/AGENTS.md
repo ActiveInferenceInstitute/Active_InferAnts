@@ -9,6 +9,7 @@ Source subdirectory for the Kotlin — modern JVM language implementation implem
 ## Directory Contents
 
 - 📄 `ActiveInference.kt`
+- 📄 `Main.kt`
 
 ## Agent Instructions
 

@@ -1,514 +1,229 @@
-using System;
-using System.IO;
-using System.Linq;
-using System.Threading.Tasks;
-using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.DependencyInjection;
-using Newtonsoft.Json;
-
 namespace ActiveInference;
+
+public record Position(int X, int Y);
+
+public record EnvironmentConfig
+{
+    public int GridSize { get; init; } = 8;
+    public int NAnts { get; init; } = 5;
+    public int FoodSources { get; init; } = 3;
+    public double PheromoneDecay { get; init; } = 0.95;
+    public int MaxSteps { get; init; } = 50;
+
+    public void Validate()
+    {
+        if (GridSize <= 0 || NAnts <= 0 || FoodSources < 0)
+            throw new ArgumentException("Invalid environment configuration");
+    }
+}
 
 /// <summary>
 /// Ant Colony Environment for multi-agent simulation
 /// </summary>
 public class AntColonyEnvironment
 {
-    public record Position(int X, int Y);
-    public record PheromoneLevels(double Home, double Food);
-
-    public record AntAgent
+    private sealed class Ant(int id, Position position, ActiveInferenceAgent agent)
     {
-        public int Id { get; init; }
-        public Position Position { get; set; }
-        public ActiveInferenceAgent Agent { get; init; }
+        public int Id { get; } = id;
+        public Position Position { get; set; } = position;
+        public ActiveInferenceAgent Agent { get; } = agent;
         public bool CarryingFood { get; set; }
-        public double Energy { get; set; }
-
-        public AntAgent(int id, Position pos, ActiveInferenceAgent agent)
-        {
-            Id = id;
-            Position = pos;
-            Agent = agent;
-            CarryingFood = false;
-            Energy = 100.0;
-        }
-    }
-
-    public record EnvironmentConfig
-    {
-        public int GridSize { get; init; } = 8;
-        public int NAnts { get; init; } = 5;
-        public int FoodSources { get; init; } = 3;
-        public double PheromoneDecay { get; init; } = 0.95;
-        public int MaxSteps { get; init; } = 100;
-        public string OutputDirectory { get; init; } = "output";
-
-        public void Validate()
-        {
-            if (GridSize <= 0 || NAnts <= 0 || FoodSources < 0)
-                throw new ArgumentException("Invalid environment configuration");
-        }
-    }
-
-    public record SimulationStep
-    {
-        public int Step { get; init; }
-        public double TotalPheromones { get; init; }
-        public int FoodCollected { get; init; }
-        public Position[] AntPositions { get; init; } = Array.Empty<Position>();
-        public double AverageFreeEnergy { get; init; }
-        public DateTime Timestamp { get; init; } = DateTime.UtcNow;
+        public double Energy { get; set; } = 100.0;
     }
 
     private readonly EnvironmentConfig _config;
-    private readonly ILogger<AntColonyEnvironment> _logger;
-    private readonly PheromoneLevels[,] _pheromoneGrid;
-    private readonly double[,] _foodGrid;
-    private readonly AntAgent[] _ants;
-    private readonly Position[] _foodLocations;
+    private readonly double[,] _homePheromone;
+    private readonly double[,] _foodPheromone;
+    private readonly double[,] _food;
+    private readonly Ant[] _ants;
     private readonly Random _random = new(42);
 
-    public AntColonyEnvironment(EnvironmentConfig config, ILogger<AntColonyEnvironment> logger)
+    public AntColonyEnvironment(EnvironmentConfig config)
     {
+        config.Validate();
         _config = config;
-        _config.Validate();
-        _logger = logger;
+        _homePheromone = new double[config.GridSize, config.GridSize];
+        _foodPheromone = new double[config.GridSize, config.GridSize];
+        _food = new double[config.GridSize, config.GridSize];
 
-        _pheromoneGrid = new PheromoneLevels[_config.GridSize, _config.GridSize];
-        _foodGrid = new double[_config.GridSize, _config.GridSize];
-        _ants = new AntAgent[_config.NAnts];
-        _foodLocations = new Position[_config.FoodSources];
-
-        InitializeEnvironment();
-        InitializeAnts();
-
-        _logger.LogInformation("Ant Colony Environment initialized with {NAnts} ants on {GridSize}x{GridSize} grid",
-            _config.NAnts, _config.GridSize, _config.GridSize);
-    }
-
-    private void InitializeEnvironment()
-    {
-        // Initialize grids
-        for (int y = 0; y < _config.GridSize; y++)
+        for (int i = 0; i < config.FoodSources; i++)
         {
-            for (int x = 0; x < _config.GridSize; x++)
-            {
-                _pheromoneGrid[y, x] = new PheromoneLevels(0.0, 0.0);
-            }
+            var (x, y) = RandomPosition();
+            _food[y, x] = 10.0;
         }
 
-        // Place food sources
-        for (int i = 0; i < _config.FoodSources; i++)
-        {
-            var pos = GetRandomPosition();
-            _foodGrid[pos.Y, pos.X] = 10.0;
-            _foodLocations[i] = pos;
-        }
+        var agentConfig = new AgentConfig { NStates = 4, NObservations = 3, NActions = 4 };
+        _ants = Enumerable.Range(0, config.NAnts)
+            .Select(id => new Ant(id, RandomPosition(), new ActiveInferenceAgent(agentConfig)))
+            .ToArray();
     }
 
-    private void InitializeAnts()
-    {
-        var agentConfig = new AgentConfig
-        {
-            NStates = 4,
-            NObservations = 3,
-            NActions = 4,
-            UncertaintyWeight = 0.2,
-            EnableLogging = false,
-            OutputDirectory = Path.Combine(_config.OutputDirectory, "ants")
-        };
-
-        for (int i = 0; i < _config.NAnts; i++)
-        {
-            var pos = GetRandomPosition();
-            var agent = new ActiveInferenceAgent(agentConfig, _logger);
-            _ants[i] = new AntAgent(i, pos, agent);
-        }
-    }
-
-    private Position GetRandomPosition()
-    {
-        return new Position(
-            _random.Next(_config.GridSize),
-            _random.Next(_config.GridSize)
-        );
-    }
+    private Position RandomPosition() =>
+        new(_random.Next(_config.GridSize), _random.Next(_config.GridSize));
 
     private int GenerateObservation(Position position)
     {
-        var (x, y) = position;
-        double foodNearby = 0.0;
-        double pheromoneHome = 0.0;
-        double pheromoneFood = 0.0;
-
-        // Check neighboring cells
-        for (int dy = -1; dy <= 1; dy++)
+        double food = 0.0, home = 0.0, trail = 0.0;
+        for (int y = Math.Max(0, position.Y - 1); y <= Math.Min(_config.GridSize - 1, position.Y + 1); y++)
         {
-            for (int dx = -1; dx <= 1; dx++)
+            for (int x = Math.Max(0, position.X - 1); x <= Math.Min(_config.GridSize - 1, position.X + 1); x++)
             {
-                var nx = x + dx;
-                var ny = y + dy;
-
-                if (nx >= 0 && nx < _config.GridSize && ny >= 0 && ny < _config.GridSize)
-                {
-                    foodNearby = Math.Max(foodNearby, _foodGrid[ny, nx]);
-                    pheromoneHome = Math.Max(pheromoneHome, _pheromoneGrid[ny, nx].Home);
-                    pheromoneFood = Math.Max(pheromoneFood, _pheromoneGrid[ny, nx].Food);
-                }
+                food = Math.Max(food, _food[y, x]);
+                home = Math.Max(home, _homePheromone[y, x]);
+                trail = Math.Max(trail, _foodPheromone[y, x]);
             }
         }
 
-        // Discretize observations
-        if (foodNearby > 0.0) return 0;           // Food present
-        if (pheromoneFood > 0.5) return 1;      // Strong food pheromone
-        if (pheromoneHome > 0.5) return 2;      // Strong home pheromone
-        return 0;                               // Default observation
+        if (food > 0.0) return 0;  // Food present
+        if (trail > 0.5) return 1; // Strong food pheromone
+        return 2;                  // Home pheromone, or nothing
     }
 
     private Position ExecuteAction(Position position, int action)
     {
-        var (x, y) = position;
+        int last = _config.GridSize - 1;
         return action switch
         {
-            0 => new Position(x, Math.Max(0, y - 1)),           // North
-            1 => new Position(Math.Min(_config.GridSize - 1, x + 1), y), // East
-            2 => new Position(x, Math.Min(_config.GridSize - 1, y + 1)), // South
-            3 => new Position(Math.Max(0, x - 1), y),           // West
-            _ => position // Stay in place for invalid actions
+            0 => position with { Y = Math.Max(0, position.Y - 1) },    // North
+            1 => position with { X = Math.Min(last, position.X + 1) }, // East
+            2 => position with { Y = Math.Min(last, position.Y + 1) }, // South
+            _ => position with { X = Math.Max(0, position.X - 1) }     // West
         };
     }
 
-    private void LayPheromone(AntAgent ant, Position position)
+    private void Update()
     {
-        var (x, y) = position;
-
-        if (ant.CarryingFood)
-        {
-            _pheromoneGrid[y, x] = _pheromoneGrid[y, x] with
-            {
-                Food = Math.Min(1.0, _pheromoneGrid[y, x].Food + 0.1)
-            };
-        }
-        else
-        {
-            _pheromoneGrid[y, x] = _pheromoneGrid[y, x] with
-            {
-                Home = Math.Min(1.0, _pheromoneGrid[y, x].Home + 0.1)
-            };
-        }
-    }
-
-    private void UpdateEnvironment()
-    {
-        // Decay pheromones
         for (int y = 0; y < _config.GridSize; y++)
         {
             for (int x = 0; x < _config.GridSize; x++)
             {
-                _pheromoneGrid[y, x] = _pheromoneGrid[y, x] with
-                {
-                    Home = _pheromoneGrid[y, x].Home * _config.PheromoneDecay,
-                    Food = _pheromoneGrid[y, x].Food * _config.PheromoneDecay
-                };
+                _homePheromone[y, x] *= _config.PheromoneDecay;
+                _foodPheromone[y, x] *= _config.PheromoneDecay;
             }
         }
 
-        // Update ants
-        Parallel.ForEach(_ants, async ant =>
-        {
-            try
-            {
-                // Generate observation
-                var observation = GenerateObservation(ant.Position);
-
-                // Agent takes action
-                var action = await ant.Agent.StepAsync(observation);
-
-                // Execute action
-                var newPosition = ExecuteAction(ant.Position, action);
-                ant.Position = newPosition;
-
-                // Lay pheromone
-                LayPheromone(ant, newPosition);
-
-                // Check for food
-                if (_foodGrid[newPosition.Y, newPosition.X] > 0.0)
-                {
-                    ant.CarryingFood = true;
-                    _foodGrid[newPosition.Y, newPosition.X]--;
-                    ant.Energy = Math.Min(100.0, ant.Energy + 20.0);
-                }
-
-                // Decrease energy
-                ant.Energy = Math.Max(0.0, ant.Energy - 1.0);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Error updating ant {Id}", ant.Id);
-            }
-        });
-    }
-
-    public async Task<SimulationStep[]> RunSimulationAsync()
-    {
-        var steps = new List<SimulationStep>();
-
-        for (int step = 0; step < _config.MaxSteps; step++)
-        {
-            UpdateEnvironment();
-
-            // Collect statistics
-            var totalPheromones = GetTotalPheromones();
-            var foodCollected = _ants.Count(ant => ant.CarryingFood);
-            var antPositions = _ants.Select(ant => ant.Position).ToArray();
-            var averageFreeEnergy = GetAverageFreeEnergy();
-
-            var simulationStep = new SimulationStep
-            {
-                Step = step,
-                TotalPheromones = totalPheromones,
-                FoodCollected = foodCollected,
-                AntPositions = antPositions,
-                AverageFreeEnergy = averageFreeEnergy,
-                Timestamp = DateTime.UtcNow
-            };
-
-            steps.Add(simulationStep);
-
-            // Log progress
-            if ((step + 1) % 10 == 0)
-            {
-                _logger.LogInformation("Step {Step}: Pheromones={Pheromones:F2}, Food={Food}",
-                    step + 1, totalPheromones, foodCollected);
-            }
-        }
-
-        return steps.ToArray();
-    }
-
-    private double GetTotalPheromones()
-    {
-        double total = 0.0;
-        for (int y = 0; y < _config.GridSize; y++)
-        {
-            for (int x = 0; x < _config.GridSize; x++)
-            {
-                total += _pheromoneGrid[y, x].Home + _pheromoneGrid[y, x].Food;
-            }
-        }
-        return total;
-    }
-
-    private double GetAverageFreeEnergy()
-    {
-        return _ants.Average(ant => ant.Agent.CalculateVariationalFreeEnergy());
-    }
-
-    public async Task SaveResultsAsync(string baseOutputDirectory)
-    {
-        var outputDirectory = Path.Combine(baseOutputDirectory, "ant_colony");
-        Directory.CreateDirectory(outputDirectory);
-
-        // Run simulation
-        var steps = await RunSimulationAsync();
-
-        // Save simulation results
-        var resultsPath = Path.Combine(outputDirectory, "simulation_results.json");
-        var results = new
-        {
-            Configuration = _config,
-            Steps = steps,
-            FinalStatistics = GetStatistics(),
-            Timestamp = DateTime.UtcNow
-        };
-        await File.WriteAllTextAsync(resultsPath, JsonConvert.SerializeObject(results, Formatting.Indented));
-
-        // Save pheromone grid
-        var pheromonePath = Path.Combine(outputDirectory, "pheromone_grid.csv");
-        using (var writer = new StreamWriter(pheromonePath))
-        {
-            writer.WriteLine("Y,X,HomePheromone,FoodPheromone");
-            for (int y = 0; y < _config.GridSize; y++)
-            {
-                for (int x = 0; x < _config.GridSize; x++)
-                {
-                    writer.WriteLine($"{y},{x},{_pheromoneGrid[y, x].Home:F4},{_pheromoneGrid[y, x].Food:F4}");
-                }
-            }
-        }
-
-        // Save food grid
-        var foodPath = Path.Combine(outputDirectory, "food_grid.csv");
-        using (var writer = new StreamWriter(foodPath))
-        {
-            writer.WriteLine("Y,X,FoodAmount");
-            for (int y = 0; y < _config.GridSize; y++)
-            {
-                for (int x = 0; x < _config.GridSize; x++)
-                {
-                    if (_foodGrid[y, x] > 0)
-                    {
-                        writer.WriteLine($"{y},{x},{_foodGrid[y, x]:F2}");
-                    }
-                }
-            }
-        }
-
-        // Save individual ant results
         foreach (var ant in _ants)
         {
-            await ant.Agent.SaveResultsAsync();
-        }
+            var action = ant.Agent.Step(GenerateObservation(ant.Position));
+            ant.Position = ExecuteAction(ant.Position, action);
 
-        _logger.LogInformation("Ant colony results saved to {OutputDirectory}", outputDirectory);
+            var (x, y) = ant.Position;
+            var pheromone = ant.CarryingFood ? _foodPheromone : _homePheromone;
+            pheromone[y, x] = Math.Min(1.0, pheromone[y, x] + 0.1);
+
+            if (_food[y, x] > 0.0)
+            {
+                ant.CarryingFood = true;
+                _food[y, x]--;
+                ant.Energy = Math.Min(100.0, ant.Energy + 20.0);
+            }
+            ant.Energy = Math.Max(0.0, ant.Energy - 1.0);
+        }
     }
 
-    private object GetStatistics()
+    private double TotalPheromones() =>
+        _homePheromone.Cast<double>().Sum() + _foodPheromone.Cast<double>().Sum();
+
+    public void RunSimulation()
     {
-        return new
+        for (int step = 1; step <= _config.MaxSteps; step++)
         {
-            TotalAnts = _ants.Length,
-            FoodSources = _foodLocations.Length,
-            TotalPheromones = GetTotalPheromones(),
-            FoodCollected = _ants.Count(ant => ant.CarryingFood),
-            AverageEnergy = _ants.Average(ant => ant.Energy),
-            AntDetails = _ants.Select(ant => new
+            Update();
+            if (step % 10 == 0)
             {
-                ant.Id,
-                ant.Position,
-                ant.CarryingFood,
-                Energy = ant.Energy,
-                Statistics = ant.Agent.GetStatistics()
-            }).ToArray()
-        };
+                Console.WriteLine($"Step {step}: Pheromones={TotalPheromones():F2}, " +
+                    $"Food={_ants.Count(ant => ant.CarryingFood)}");
+            }
+        }
+        foreach (var ant in _ants)
+        {
+            Console.WriteLine($"  Ant {ant.Id}: Energy={ant.Energy:F1}, Food={ant.CarryingFood}, " +
+                $"Average free energy={ant.Agent.GetStatistics().AverageFreeEnergy:F3}");
+        }
     }
 }
 
 /// <summary>
-/// Standalone demo program
+/// Demonstrations
 /// </summary>
 public static class Demo
 {
-    public static async Task RunSingleAgentDemoAsync()
+    private static string List(IEnumerable<double> values, string format = "F3") =>
+        $"[{string.Join(", ", values.Select(v => v.ToString(format)))}]";
+
+    /// <summary>
+    /// Run the agent on the model of ../FREE_ENERGY.md. Observations and actions are
+    /// printed counting from 1.
+    /// </summary>
+    public static void RunReferenceCheck()
     {
-        Console.WriteLine("🧠 Single Agent C# Demo");
-        Console.WriteLine("======================");
-
-        // Setup dependency injection
-        var serviceProvider = ConfigureServices();
-        var logger = serviceProvider.GetRequiredService<ILogger<ActiveInferenceAgent>>();
-
-        // Create agent
-        var config = new AgentConfig
+        static double[,] Transition(double stay)
         {
-            NStates = 3,
-            NObservations = 3,
-            NActions = 3,
-            UncertaintyWeight = 0.1,
-            EnableLogging = true,
-            OutputDirectory = "output/single_agent"
-        };
-
-        var agent = new ActiveInferenceAgent(config, logger);
-
-        Console.WriteLine("Initial beliefs: [{0}]",
-            string.Join(", ", agent.CurrentBeliefs.Select(b => b.ToString("F3"))));
-
-        // Run perception-action cycles
-        var random = new Random(42);
-
-        for (int t = 0; t < 10; t++)
-        {
-            var observation = random.Next(config.NObservations);
-
-            Console.WriteLine($"\nStep {t + 1}:");
-            Console.WriteLine($"  Observation: {observation}");
-
-            var action = await agent.StepAsync(observation);
-            Console.WriteLine($"  Action: {action}");
-
-            var beliefs = agent.CurrentBeliefs;
-            Console.WriteLine($"  Beliefs: [{string.Join(", ", beliefs.Select(b => b.ToString("F3")))}]");
-
-            var freeEnergy = agent.CalculateVariationalFreeEnergy();
-            Console.WriteLine($"  Free Energy: {freeEnergy:F3}");
+            var b = new double[4, 4];
+            for (int s = 0; s < 4; s++)
+            {
+                b[s, s] = stay;
+                b[s, (s + 1) % 4] = 1 - stay;
+            }
+            return b;
         }
 
-        // Save results
-        await agent.SaveResultsAsync();
+        var agent = new ActiveInferenceAgent(
+            new AgentConfig { NStates = 4, NObservations = 3, NActions = 2 },
+            new GenerativeModel(
+                new[,] { { 0.8, 0.1, 0.1, 0.3 }, { 0.1, 0.8, 0.1, 0.4 }, { 0.1, 0.1, 0.8, 0.3 } },
+                [Transition(0.9), Transition(0.1)],
+                [0.0, 0.5, 0.0],
+                [0.25, 0.25, 0.25, 0.25]));
 
-        // Show statistics
-        var statistics = agent.GetStatistics();
-        Console.WriteLine($"\nFinal Statistics:");
-        Console.WriteLine($"  Total Steps: {statistics.TotalSteps}");
-        Console.WriteLine($"  Average Free Energy: {statistics.AverageFreeEnergy:F4}");
-        Console.WriteLine($"  Action Distribution: [{string.Join(", ", statistics.ActionDistribution.Select(d => d.ToString("F3")))}]");
+        Console.WriteLine("Reference check (see FREE_ENERGY.md):");
+        int[] observations = [1, 2, 3, 1, 2];
+        for (int i = 0; i < observations.Length; i++)
+        {
+            var action = agent.Step(observations[i] - 1);
+            var efe = new[] { 0, 1 }.Select(a => agent.CalculateExpectedFreeEnergy(a).Expected);
+            Console.WriteLine($"Cycle {i + 1}: Observation={observations[i]}, " +
+                $"VFE={agent.CalculateVariationalFreeEnergy():F4}, EFE={List(efe, "F4")}, " +
+                $"Action={action + 1}, Beliefs={List(agent.Beliefs, "F4")}");
+        }
     }
 
-    public static async Task RunAntColonyDemoAsync()
+    public static void RunSingleAgentDemo()
+    {
+        Console.WriteLine("\n🧠 Single Agent C# Demo");
+        Console.WriteLine("======================");
+
+        var config = new AgentConfig { OutputDirectory = "output/single_agent" };
+        var agent = new ActiveInferenceAgent(config);
+        var random = new Random(42);
+        Console.WriteLine($"Initial beliefs: {List(agent.Beliefs)}");
+
+        for (int t = 1; t <= 10; t++)
+        {
+            var observation = random.Next(config.NObservations);
+            var action = agent.Step(observation);
+            Console.WriteLine($"Step {t}: Observation={observation}, Action={action}, " +
+                $"Beliefs={List(agent.Beliefs)}, " +
+                $"Variational free energy={agent.CalculateVariationalFreeEnergy():F3}");
+        }
+
+        agent.SaveResults();
+        var statistics = agent.GetStatistics();
+        Console.WriteLine($"Average free energy: {statistics.AverageFreeEnergy:F4}");
+        Console.WriteLine($"Action distribution: {List(statistics.ActionDistribution)}");
+    }
+
+    public static void RunAntColonyDemo()
     {
         Console.WriteLine("\n🐜 Ant Colony C# Demo");
         Console.WriteLine("=====================");
-
-        var serviceProvider = ConfigureServices();
-        var logger = serviceProvider.GetRequiredService<ILogger<AntColonyEnvironment>>();
-
-        var config = new AntColonyEnvironment.EnvironmentConfig
-        {
-            GridSize = 8,
-            NAnts = 5,
-            FoodSources = 3,
-            PheromoneDecay = 0.95,
-            MaxSteps = 50,
-            OutputDirectory = "output"
-        };
-
-        Console.WriteLine($"Creating environment: {config.GridSize}x{config.GridSize} grid, {config.NAnts} ants, {config.FoodSources} food sources");
-
-        var environment = new AntColonyEnvironment(config, logger);
-        await environment.SaveResultsAsync("output");
-
-        Console.WriteLine("Ant colony simulation completed!");
+        new AntColonyEnvironment(new EnvironmentConfig()).RunSimulation();
     }
 
-    private static IServiceProvider ConfigureServices()
+    public static void Run()
     {
-        return new ServiceCollection()
-            .AddLogging(builder =>
-            {
-                builder.AddConsole();
-                builder.SetMinimumLevel(LogLevel.Information);
-            })
-            .BuildServiceProvider();
-    }
-
-    public static async Task MainAsync()
-    {
-        Console.WriteLine("🧠 Active Inference C# Implementation");
-        Console.WriteLine("====================================");
-
-        try
-        {
-            await RunSingleAgentDemoAsync();
-            await RunAntColonyDemoAsync();
-
-            Console.WriteLine("\n✅ All demos completed successfully!");
-            Console.WriteLine("\n💡 C# Benefits Demonstrated:");
-            Console.WriteLine("   • Strong type safety with records and modern syntax");
-            Console.WriteLine("   • Asynchronous programming with async/await");
-            Console.WriteLine("   • Comprehensive error handling with custom exceptions");
-            Console.WriteLine("   • LINQ for functional programming features");
-            Console.WriteLine("   • Dependency injection for clean architecture");
-            Console.WriteLine("   • JSON serialization for data persistence");
-
-        }
-        catch (Exception ex)
-        {
-            Console.WriteLine($"❌ Demo failed: {ex.Message}");
-            if (ex.InnerException != null)
-            {
-                Console.WriteLine($"Inner exception: {ex.InnerException.Message}");
-            }
-        }
+        RunReferenceCheck();
+        RunSingleAgentDemo();
+        RunAntColonyDemo();
     }
 }

@@ -11,6 +11,34 @@
 import { ActiveInferenceAgent, AntColonyEnvironment } from './active_inference.js';
 
 /**
+ * Run the agent on the model of ../FREE_ENERGY.md and return each cycle's values.
+ * Observations and actions are reported counting from 1.
+ */
+function runReferenceCheck(print = console.log) {
+    const transition = stay => [0, 1, 2, 3].map(from =>
+        [0, 1, 2, 3].map(to => (to === from ? stay : to === (from + 1) % 4 ? 1 - stay : 0)));
+    const agent = new ActiveInferenceAgent();
+    agent.setGenerativeModel({
+        A: [[0.8, 0.1, 0.1, 0.3], [0.1, 0.8, 0.1, 0.4], [0.1, 0.1, 0.8, 0.3]],
+        B: [transition(0.9), transition(0.1)],
+        C: [0, 0.5, 0],
+        D: [0.25, 0.25, 0.25, 0.25]
+    });
+    const list = values => `[${values.map(v => v.toFixed(4)).join(', ')}]`;
+
+    print('Reference check (see FREE_ENERGY.md):');
+    return [1, 2, 3, 1, 2].map((observation, i) => {
+        const action = agent.step(observation - 1) + 1;
+        const vfe = agent.calculateVariationalFreeEnergy();
+        const efe = [0, 1].map(a => agent.calculateExpectedFreeEnergy(a));
+        const beliefs = agent.getBeliefs().toArray()[0];
+        print(`Cycle ${i + 1}: Observation=${observation}, VFE=${vfe.toFixed(4)}, ` +
+            `EFE=${list(efe)}, Action=${action}, Beliefs=${list(beliefs)}`);
+        return { vfe, efe, action, beliefs };
+    });
+}
+
+/**
  * Run a single agent simulation
  */
 function runSingleAgentDemo() {
@@ -20,8 +48,7 @@ function runSingleAgentDemo() {
     const agent = new ActiveInferenceAgent({
         nStates: 3,
         nObservations: 3,
-        nActions: 3,
-        uncertaintyWeight: 0.1
+        nActions: 3
     });
 
     console.log("Initial beliefs:", agent.getBeliefs().toArray());
@@ -91,8 +118,7 @@ function analyzeAgentBehavior() {
     const agent = new ActiveInferenceAgent({
         nStates: 4,
         nObservations: 3,
-        nActions: 4,
-        uncertaintyWeight: 0.2
+        nActions: 4
     });
 
     // Run multiple episodes
@@ -174,6 +200,7 @@ function main() {
     console.log("============================================\n");
 
     try {
+        runReferenceCheck();
         runSingleAgentDemo();
         runAntColonyDemo();
         analyzeAgentBehavior();
@@ -197,4 +224,4 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     main();
 }
 
-export { runSingleAgentDemo, runAntColonyDemo, analyzeAgentBehavior, demonstrateBeliefUpdating };
+export { runReferenceCheck, runSingleAgentDemo, runAntColonyDemo, analyzeAgentBehavior, demonstrateBeliefUpdating };

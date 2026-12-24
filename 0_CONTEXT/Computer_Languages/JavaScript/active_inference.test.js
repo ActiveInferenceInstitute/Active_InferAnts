@@ -14,7 +14,7 @@ import { jest, test } from '@jest/globals';
 
 import { ActiveInferenceAgent } from './active_inference.js';
 import {
-    analyzeAgentBehavior, demonstrateBeliefUpdating, runAntColonyDemo, runSingleAgentDemo
+    analyzeAgentBehavior, demonstrateBeliefUpdating, runAntColonyDemo, runReferenceCheck, runSingleAgentDemo
 } from './ant_colony_demo.js';
 
 test('Agent creation with defaults', () => {
@@ -111,13 +111,31 @@ test('Likelihood is a distribution over observations for each state', () => {
     }
 });
 
-test('Free energy of an exact posterior under a flat prior is known', () => {
-    // With q(s) = p(o|s) / Z and Z = sum_s p(o|s), F reduces to -ln Z.
+test('Free energy of an exact posterior is the surprise of the observation', () => {
     const agent = new ActiveInferenceAgent({ nStates: 4, nObservations: 3 });
-    agent.currentBeliefs = agent.currentBeliefs.map(() => 0.25);
+    const row = agent.A.toArray()[2];
+    const evidence = agent.D.toArray()[0].reduce((sum, prior, state) => sum + prior * row[state], 0);
     agent.updateBeliefs(2);
-    const evidence = agent.A.toArray()[2].reduce((a, b) => a + b, 0);
     assert(Math.abs(agent.calculateVariationalFreeEnergy() + Math.log(evidence)) < 1e-12);
+});
+
+test('Free energies match the reference model', () => {
+    // The same numbers as free_energy_reference.py in the parent directory.
+    const cycles = runReferenceCheck(() => {});
+    const expected = [
+        [1.1239, [0.9033, 0.7093], 2],
+        [0.6524, [0.7634, 0.9542], 1],
+        [1.6997, [0.7739, 0.9279], 1],
+        [1.8708, [0.7841, 0.7999], 1],
+        [1.0376, [0.7843, 0.8338], 1]
+    ];
+    assert.equal(cycles.length, expected.length);
+    cycles.forEach(({ vfe, efe, action }, i) => {
+        const [expectedVfe, expectedEfe, expectedAction] = expected[i];
+        assert(Math.abs(vfe - expectedVfe) < 1e-4);
+        efe.forEach((g, a) => assert(Math.abs(g - expectedEfe[a]) < 1e-4));
+        assert.equal(action, expectedAction);
+    });
 });
 
 test('Free energy needs an observation', () => {

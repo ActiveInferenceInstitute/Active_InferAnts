@@ -1,68 +1,29 @@
-# Active Inference Implementation in x86-64 Assembly
+# Active Inference in x86-64 Assembly
 
-This directory contains an x86-64 Assembly implementation demonstrating Active Inference at the machine-code level with SSE floating-point operations.
+A discrete active inference agent: exact belief updating, and a choice between two actions.
 
-## Overview
+## Files
 
-The x86-64 Assembly implementation provides:
-- Core Active Inference generative model (A, B, C, D matrices)
-- Bayesian belief updating via observation likelihood
-- Free energy calculation and policy selection
-- Simulation loop with configurable parameters
+- [`active_inference.asm`](active_inference.asm): the agent and the demo
+- [`run.sh`](run.sh): builds and runs the port
 
-## Core Components
+## Free energy
 
-- **`active_inference.asm`**: Main Active Inference agent implementation
-- **`run.sh`**: Build and execution script
+Perception minimizes variational free energy and planning minimizes expected free
+energy, as defined in [FREE_ENERGY.md](../FREE_ENERGY.md). The demo runs the agent on the shared
+reference model and prints the same five lines as
+[`free_energy_reference.py`](../free_energy_reference.py).
 
-## Key Features
+## Running
 
-- **SSE/SSE2 floating-point matrix operations**
-- **Direct register-level belief manipulation**
-- **Minimal runtime overhead — pure machine code**
-
-## Architecture
-
-### Generative Model
-
-The implementation defines the standard Active Inference generative model:
-
-- **A matrix** (Likelihood): Maps hidden states to observations — P(o|s)
-- **B matrix** (Transition): State transition probabilities given actions — P(s'|s,a)
-- **C vector** (Preferences): Observation preferences driving goal-directed behavior
-- **D vector** (Prior): Prior beliefs over initial hidden states
-
-### Inference Loop
-
-1. **Observe**: Receive observation from environment
-2. **Update beliefs**: Bayesian posterior = likelihood × prior, normalized
-3. **Evaluate policies**: Calculate expected free energy for each action
-4. **Select action**: Choose policy minimizing expected free energy
-5. **Transition**: Environment updates state based on action
-
-## Dependencies
-
-- NASM assembler, x86-64 Linux
-
-## Building and Running
+Needs NASM, a C compiler to link with, and x86-64 Linux. The logarithm uses the x87
+`fyl2x` instruction and the output uses `printf`. The code assumes that every belief is
+positive, which holds for this model.
 
 ```bash
-# Via run script
 ./run.sh
-
-# Manual build
-nasm -f elf64 active_inference.asm -o active_inference.o && ld active_inference.o -o active_inference && ./active_inference
 ```
 
-## Configuration
+## License
 
-The implementation uses a standard 4-state, 3-observation, 2-action generative model:
-- **States**: 4 hidden states with uniform prior
-- **Observations**: 3 observation channels
-- **Actions**: 2 available actions
-
-## References
-
-1. **Friston, K. (2010)**: The free-energy principle: a unified brain theory?
-2. **Da Costa, L., et al. (2020)**: Active inference on discrete state-spaces
-3. **Parr, T., & Friston, K. (2019)**: Generalised free energy and active inference
+CC BY 4.0

@@ -59,7 +59,7 @@ class DependencyChecker:
             "haskell": {
                 "checker": self._check_haskell_deps,
                 "installer": self._install_haskell_deps,
-                "required": ["stack", "ghc"]
+                "required": ["ghc"]
             },
             "clojure": {
                 "checker": self._check_clojure_deps,
@@ -144,7 +144,7 @@ class DependencyChecker:
             "shell": {
                 "checker": self._check_shell_deps,
                 "installer": self._install_shell_deps,
-                "required": ["bash", "bc", "awk"]
+                "required": ["bash", "awk"]
             },
             "sql": {
                 "checker": self._check_sql_deps,
@@ -257,9 +257,9 @@ class DependencyChecker:
                 "required": ["cobc"]
             },
             "solidity": {
-                "checker": lambda: self._check_single_command("solc"),
-                "installer": lambda: self._print_install_url("Solidity", "https://docs.soliditylang.org/"),
-                "required": ["solc"]
+                "checker": lambda: self._check_single_command("npm"),
+                "installer": lambda: self._print_install_url("Solidity (Node.js)", "https://nodejs.org/"),
+                "required": ["npm"]
             },
             "tcl": {
                 "checker": lambda: self._check_single_command("tclsh"),
@@ -487,11 +487,6 @@ class DependencyChecker:
         available = []
         missing = []
 
-        if self._command_exists("stack"):
-            available.append("stack")
-        else:
-            missing.append("stack")
-
         if self._command_exists("ghc"):
             available.append("ghc")
         else:
@@ -504,7 +499,7 @@ class DependencyChecker:
         if self.system == "linux":
             try:
                 subprocess.run(["sudo", "apt-get", "update"], check=True, capture_output=True)
-                subprocess.run(["sudo", "apt-get", "install", "-y", "haskell-stack"],
+                subprocess.run(["sudo", "apt-get", "install", "-y", "ghc"],
                              check=True, capture_output=True)
                 return True
             except subprocess.CalledProcessError:
@@ -727,7 +722,7 @@ class DependencyChecker:
     def _check_shell_deps(self) -> Tuple[bool, List[str], List[str]]:
         available = []
         missing = []
-        for cmd in ["bash", "bc", "awk"]:
+        for cmd in ["bash", "awk"]:
             if self._command_exists(cmd):
                 available.append(cmd)
             else:
@@ -738,7 +733,7 @@ class DependencyChecker:
         if self.system == "linux":
             try:
                 subprocess.run(["sudo", "apt-get", "update"], check=True, capture_output=True)
-                subprocess.run(["sudo", "apt-get", "install", "-y", "bc", "gawk"],
+                subprocess.run(["sudo", "apt-get", "install", "-y", "gawk"],
                              check=True, capture_output=True)
                 return True
             except subprocess.CalledProcessError:

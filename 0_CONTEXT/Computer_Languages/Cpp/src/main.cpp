@@ -106,7 +106,6 @@ private:
         agentConfig.nStates = 4;
         agentConfig.nObservations = 3;
         agentConfig.nActions = 4;
-        agentConfig.uncertaintyWeight = 0.2;
         agentConfig.verbose = false;
 
         std::uniform_int_distribution<int> dist(0, config.gridSize - 1);
@@ -253,6 +252,50 @@ private:
 };
 
 /**
+ * Run the agent on the model of ../../FREE_ENERGY.md. Observations and actions are
+ * printed counting from 1.
+ */
+void runReferenceCheck() {
+    AgentConfig config;
+    config.nStates = 4;
+    config.nObservations = 3;
+    config.nActions = 2;
+
+    const double likelihood[3][4] = {
+        {0.8, 0.1, 0.1, 0.3}, {0.1, 0.8, 0.1, 0.4}, {0.1, 0.1, 0.8, 0.3}};
+    const double stay[2] = {0.9, 0.1};
+    SimpleMatrix a(3, 4);
+    std::vector<SimpleMatrix> b(2, SimpleMatrix(4, 4));
+    SimpleVector c(3);
+    c(1) = 0.5;
+    for (size_t s = 0; s < 4; ++s) {
+        for (size_t o = 0; o < 3; ++o) a(o, s) = likelihood[o][s];
+        for (size_t action = 0; action < 2; ++action) {
+            b[action](s, s) = stay[action];
+            b[action]((s + 1) % 4, s) = 1.0 - stay[action];
+        }
+    }
+
+    ActiveInferenceAgent agent(config);
+    agent.setGenerativeModel(a, b, c, SimpleVector(4, 0.25));
+
+    std::cout << "\nReference check (see FREE_ENERGY.md):" << std::endl;
+    std::cout << std::fixed << std::setprecision(4);
+    const int observations[] = {1, 2, 3, 1, 2};
+    for (int t = 0; t < 5; ++t) {
+        const int action = agent.step(observations[t] - 1);
+        const SimpleVector q = agent.getBeliefs();
+        std::cout << "Cycle " << t + 1 << ": Observation=" << observations[t]
+                  << ", VFE=" << agent.calculateVariationalFreeEnergy()
+                  << ", EFE=[" << agent.calculateExpectedFreeEnergy(0).expected
+                  << ", " << agent.calculateExpectedFreeEnergy(1).expected
+                  << "], Action=" << action + 1
+                  << ", Beliefs=[" << q(0) << ", " << q(1) << ", " << q(2) << ", " << q(3)
+                  << "]" << std::endl;
+    }
+}
+
+/**
  * Run single agent demonstration
  */
 void runSingleAgentDemo() {
@@ -263,7 +306,6 @@ void runSingleAgentDemo() {
     config.nStates = 3;
     config.nObservations = 3;
     config.nActions = 3;
-    config.uncertaintyWeight = 0.1;
     config.verbose = true;
 
     ActiveInferenceAgent agent(config);
@@ -299,7 +341,7 @@ void runSingleAgentDemo() {
         std::cout << "]" << std::endl;
 
         double freeEnergy = agent.calculateVariationalFreeEnergy();
-        std::cout << "  Free Energy: " << std::fixed << std::setprecision(3) << freeEnergy << std::endl;
+        std::cout << "  Variational Free Energy: " << std::fixed << std::setprecision(3) << freeEnergy << std::endl;
     }
 
     // Show statistics
@@ -377,6 +419,7 @@ int main() {
     std::cout << "=====================================" << std::endl;
 
     try {
+        runReferenceCheck();
         runSingleAgentDemo();
         runAntColonyDemo();
         runErrorHandlingDemo();

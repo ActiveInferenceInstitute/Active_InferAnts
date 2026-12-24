@@ -16,9 +16,9 @@ fi
 
 echo "✅ NASM found: $(nasm --version | head -1)"
 
-# Check if LD is available
-if ! command -v ld &> /dev/null; then
-    echo "❌ Error: LD linker not found"
+# The C compiler links against the C library, which provides printf
+if ! command -v cc &> /dev/null; then
+    echo "❌ Error: C compiler not found"
     exit 1
 fi
 
@@ -28,7 +28,7 @@ nasm -f elf64 active_inference.asm
 
 # Link the object file
 echo "🔗 Linking active_inference.o..."
-ld active_inference.o -o active_inference
+cc -no-pie active_inference.o -o active_inference
 
 # Run the simulation
 echo "🚀 Running Assembly active inference simulation..."

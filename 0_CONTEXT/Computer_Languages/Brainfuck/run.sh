@@ -22,9 +22,9 @@ fi
 echo "✅ Python found: $(python3 --version)"
 
 # Check for required Python packages
-python3 -c "import numpy, scipy, matplotlib, seaborn, networkx, fastdtw, sklearn" 2>/dev/null || {
+python3 -c "import numpy, scipy, matplotlib, seaborn, networkx, pandas, pydantic, fastdtw, sklearn" 2>/dev/null || {
     echo "❌ Error: Missing required Python packages"
-    echo "Please install with: pip install numpy scipy matplotlib seaborn networkx fastdtw scikit-learn"
+    echo "Please install with: pip install numpy scipy matplotlib seaborn networkx pandas pydantic fastdtw scikit-learn"
     exit 1
 }
 
@@ -35,8 +35,8 @@ if [ ! -f config.json ]; then
     echo "📝 Creating default configuration..."
     cat > config.json << 'CONFIG_EOF'
 {
-    "max_iterations": 100,
-    "visualization_enabled": true,
+    "max_iterations": 2000,
+    "visualization_enabled": false,
     "output_directory": "./output",
     "logging_level": "INFO",
     "initial_values": {
@@ -56,7 +56,7 @@ fi
 
 # Run the main Brainfuck simulation
 echo "🚀 Running Brainfuck active inference simulation..."
-python3 Brainfuck_ActiveInference.py
+python3 Brainfuck_ActiveInference.py --config config.json
 
 # Run advanced analysis if requested
 if [ "$1" = "--analysis" ]; then

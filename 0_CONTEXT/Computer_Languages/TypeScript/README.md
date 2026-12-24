@@ -29,13 +29,11 @@ interface AgentConfig {
     readonly nObservations: number;
     readonly nActions: number;
     readonly learningRate: number;
-    readonly uncertaintyWeight: number;
     readonly precision: number;
 }
 
-interface FreeEnergy {
-    readonly variational: number;
-    readonly expected: number;
+interface ExpectedFreeEnergy {
+    readonly expected: number; // -(pragmatic + epistemic)
     readonly pragmatic: number;
     readonly epistemic: number;
 }
@@ -74,7 +72,6 @@ const config: AgentConfig = {
     nObservations: 3,
     nActions: 3,
     learningRate: 0.1,
-    uncertaintyWeight: 0.1,
     precision: 1.0
 };
 
@@ -83,17 +80,12 @@ const agent = new ActiveInferenceAgent(config);
 
 `nStates`, `nObservations`, and `nActions` must be positive safe integers. The
 three counts can differ. `learningRate` must be finite and in `(0, 1]`, and
-`precision` must be finite and strictly positive. `uncertaintyWeight` must be
-finite and non-negative. For more than one state it must not exceed
-`Number.MAX_VALUE / Math.log2(nStates)`: the maximum Shannon entropy is
-`log2(nStates)` bits, so this limit keeps the weighted entropy finite. A
-one-state model has zero entropy and accepts any finite, non-negative weight.
+`precision` must be finite and strictly positive; the free energies use neither.
 
 Invalid action counts and precision raise `PolicySelectionError`; other
-invalid settings, including weights above the limit, raise `BeliefUpdateError`.
-Policy scoring raises `PolicySelectionError` if an expected free energy score
-is non-finite rather than selecting an action. The agent keeps its own copy
-of these settings.
+invalid settings raise `BeliefUpdateError`. The agent keeps its own copy of
+these settings. A generative model can be passed as the second argument; one
+that does not match the configured counts raises `BeliefUpdateError`.
 
 ### Perception-Action Cycle
 
@@ -131,29 +123,17 @@ The agent uses these shapes and index conventions:
 - **B** (`nActions` matrices, each `nStates × nStates`):
   `B[action][fromState, toState]` is `p(s'|s,a)`. Each source-state row sums
   to 1 across destination states.
-- **C** (`1 × nObservations`): a row of observation preference weights.
+- **C** (`1 × nObservations`): a row of log preferences over observations, up to a constant.
 - **D** (`1 × nStates`): the prior over states. Current and updated beliefs
   use the same row shape.
 
-### Free Energy Minimization
+### Free Energies
 
-Active inference minimizes variational free energy:
-
-```
-F = E_q[ln q(s) - ln p(o,s)]
-```
-
-Where:
-- `q(s)`: Current beliefs about hidden states
-- `p(o,s)`: Generative model likelihood
-
-### Expected Free Energy
-
-Actions are selected by minimizing expected free energy:
-
-```
-G(π) = E_{q(s'|π)}[ln q(s'|π) - ln p(o'|s')] + γ H[q(s'|π)]
-```
+Perception minimizes variational free energy, `F = E_q[ln q(s) - ln p(s) - ln P(o|s)]`,
+and planning minimizes expected free energy, `G(a) = KL[q(o|a) || p(o)] + E_q(s'|a)[H[P(o|s')]]`.
+Both are in nats. [FREE_ENERGY.md](../FREE_ENERGY.md) defines them for all ports. The demo
+starts with the shared reference model, and prints the same five lines as
+[`free_energy_reference.py`](../free_energy_reference.py).
 
 ## Examples
 
@@ -317,7 +297,6 @@ const config: AgentConfig = {
     nObservations: 3,
     nActions: 4,
     learningRate: 0.1,
-    uncertaintyWeight: 0.2,
     precision: 1.0
 };
 ```

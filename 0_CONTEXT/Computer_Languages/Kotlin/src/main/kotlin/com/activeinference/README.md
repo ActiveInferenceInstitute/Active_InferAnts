@@ -6,6 +6,7 @@ Source subdirectory for the Kotlin — modern JVM language implementation implem
 
 - 📄 `AGENTS.md`
 - 📄 `ActiveInference.kt`
+- 📄 `Main.kt`
 
 ## Related
 
