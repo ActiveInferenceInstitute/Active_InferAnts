@@ -7,6 +7,7 @@ from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
 from cryptography.hazmat.backends import default_backend
 import base64
+import os
 from hdk import (
     create_entry, get_entry, update_entry, delete_entry,
     create_link, get_links, query, call,
@@ -70,7 +71,17 @@ class ArchivedEntry:
 # Zome Functions for Archiving
 class HealthSecurityArchiveZome:
     def __init__(self):
-        self.encryption_service = EncryptionService()
+        password = os.environ.get("HOLOCHAIN_ARCHIVE_ENCRYPTION_PASSWORD")
+        salt = os.environ.get("HOLOCHAIN_ARCHIVE_ENCRYPTION_SALT")
+        if not password:
+            raise RuntimeError(
+                "HOLOCHAIN_ARCHIVE_ENCRYPTION_PASSWORD must be set; "
+                "no default encryption credentials are provided"
+            )
+        self.encryption_service = EncryptionService(
+            password=password.encode("utf-8"),
+            salt=salt.encode("utf-8") if salt else None,
+        )
         self.compression_service = CompressionService(level=9)
         self.hashing_service = HashingService()
 
