@@ -1,14 +1,13 @@
 import base64
 import logging
-from typing import Optional, Tuple, Type
-from cryptography.fernet import Fernet, MultiFernet
+import os
+from typing import Optional, Tuple, Type, Union
+from cryptography.fernet import Fernet, InvalidToken, MultiFernet
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
 from cryptography.hazmat.backends import default_backend
-from cryptography.exceptions import InvalidToken
 from .security_base import SecurityServiceBase, SecurityConfigurationError
 import time
-from cryptography.hazmat.primitives import serialization
 
 
 class EncryptionService(SecurityServiceBase):
@@ -24,11 +23,37 @@ class EncryptionService(SecurityServiceBase):
         'max_age_days': 90
     }
 
+    # Public constants that shipped as defaults in earlier releases. They are
+    # rejected so a deployment cannot silently reuse a shared, public key.
+    KNOWN_DEFAULT_PASSWORDS = frozenset({b"this_is_a_secure_password"})
+    KNOWN_DEFAULT_SALTS = frozenset({b"secure_salt"})
+
+    SECRET_REF_PREFIX = "env:"
+
+    @classmethod
+    def _resolve_secret(cls, value: Union[bytes, str], kind: str) -> bytes:
+        """Accept raw bytes or an ``env:VAR_NAME`` OS secret-store reference."""
+        if isinstance(value, str):
+            if not value.startswith(cls.SECRET_REF_PREFIX):
+                raise SecurityConfigurationError(
+                    f"{kind} must be bytes or a '{cls.SECRET_REF_PREFIX}<VAR>' reference"
+                )
+            var_name = value[len(cls.SECRET_REF_PREFIX):]
+            env_value = os.environ.get(var_name) if var_name else None
+            if not env_value:
+                raise SecurityConfigurationError(
+                    f"{kind} secret reference '{var_name}' is not set in the environment"
+                )
+            return env_value.encode("utf-8")
+        if isinstance(value, (bytes, bytearray)):
+            return bytes(value)
+        raise SecurityConfigurationError(f"{kind} must be bytes or a secret reference")
+
     def __init__(
         self,
         service_name: str = "DefaultEncryptor",
-        password: bytes = b"this_is_a_secure_password",
-        salt: bytes = b"secure_salt",
+        password: Optional[Union[bytes, str]] = None,
+        salt: Optional[Union[bytes, str]] = None,
         iterations: int = 600_000,  # Updated to OWASP 2023 recommendation
         algorithm: Type[hashes.HashAlgorithm] = hashes.SHA512,
         logger: Optional[logging.Logger] = None,
@@ -38,19 +63,46 @@ class EncryptionService(SecurityServiceBase):
     ):
         """
         Initialize with enhanced security parameters and rotation capabilities.
-        
+
+        ``password`` is required: supply raw bytes or an ``env:VAR_NAME``
+        secret-store reference. ``salt`` may be omitted, in which case a fresh
+        random per-install salt is generated and exposed as ``self.salt`` (it
+        must be persisted by the caller if the key needs to be re-derived in a
+        later process).
+
         :param enable_rotation: Enable support for key rotation/versioning
         :param previous_keys: Tuple of historical keys for decryption
         :param hsm_config: Configuration for Hardware Security Module integration
         """
         super().__init__(service_name, logger)
-        
+
+        if password is None:
+            raise SecurityConfigurationError(
+                "EncryptionService requires a caller-supplied password (bytes) or "
+                "'env:<VAR>' secret reference; deterministic defaults were removed"
+            )
+        password = self._resolve_secret(password, "password")
+        if salt is None:
+            salt = os.urandom(32)
+        else:
+            salt = self._resolve_secret(salt, "salt")
+
         try:
             self.validate_credentials(password, salt)
         except SecurityConfigurationError as e:
             self.logger.critical(f"Security config failure: {str(e)}")
             raise
+        if password in self.KNOWN_DEFAULT_PASSWORDS:
+            raise SecurityConfigurationError(
+                "Refusing to use a known default password; supply a unique secret"
+            )
+        if salt in self.KNOWN_DEFAULT_SALTS:
+            raise SecurityConfigurationError(
+                "Refusing to use a known default salt; omit salt to generate a random one"
+            )
 
+        self.salt = salt
+        self.hsm = self._init_hsm(hsm_config) if hsm_config else None
         self.current_key = self._derive_key(password, salt, iterations, algorithm)
         self.fernet = self._init_fernet(enable_rotation, previous_keys)
         self.key_version = 1  # Track key versions for rotation
@@ -59,7 +111,6 @@ class EncryptionService(SecurityServiceBase):
         # SecurityConfigSchema has no key_rotation_policy field; use the module's
         # own (defined) rotation policy so construction never AttributeErrors.
         self.rotation_policy = self.KEY_ROTATION_TRIGGERS
-        self.hsm = self._init_hsm(hsm_config) if hsm_config else None
 
     def _init_fernet(self, enable_rotation, previous_keys):
         """Initialize Fernet instance with rotation support if enabled"""
@@ -91,7 +142,7 @@ class EncryptionService(SecurityServiceBase):
             return self.hsm.derive_key(password, salt, iterations, algorithm)
         kdf = PBKDF2HMAC(
             algorithm=algorithm(),
-            length=64,  # Increased for SHA512
+            length=32,  # Fernet requires a 32-byte url-safe base64 key
             salt=salt,
             iterations=iterations,
             backend=default_backend()
