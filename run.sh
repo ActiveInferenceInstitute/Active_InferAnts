@@ -263,7 +263,7 @@ gnn_reader() (
     fi
     if [ -z "${GNN_SOURCE_MANIFEST:-}" ]; then
         curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
-            "$release_assets/v6.0.0-source-manifest.json" --output "$manifest"
+            "https://raw.githubusercontent.com/ActiveInferenceInstitute/Generalized_Notation_Notation/56024aa2ba7a07864eb9c985df2d23dc1914392d/interop/v6.0.0-fe5f9cc0-source-manifest.json" --output "$manifest"
     fi
     section "gnn: importers check (qualified release source)"
     "$python" -I - "$bootstrap" "$manifest" "$GNN_ROOT/src" <<'PY'
