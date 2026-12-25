@@ -833,8 +833,8 @@ tail -f 0_CONTEXT/Computer_Languages/test_results/test_suite.log
 
 1. **Check Existing Issues**: Search [GitHub Issues](https://github.com/ActiveInferenceInstitute/Active_InferAnts/issues)
 2. **Run Diagnostics**: Use the built-in status dashboard
-3. **Review Documentation**: Check [detailed docs](https://github.com/ActiveInferenceInstitute/Active_InferAnts/wiki)
-4. **Community Support**: Join our [Discord community](https://discord.gg/active-inference)
+3. **Review Documentation**: Start with the [documentation hub](docs/README.md)
+4. **Community Support**: Join our [Discord community](https://discord.activeinference.institute)
 
 ## 🤝 Contributing
 
@@ -909,7 +909,7 @@ Contributors are recognized through:
 ### Communication
 
 - **Discussions**: Join [GitHub Discussions](https://github.com/ActiveInferenceInstitute/Active_InferAnts/discussions) for questions
-- **Discord**: Real-time chat in our [Discord community](https://discord.gg/active-inference)
+- **Discord**: Real-time chat in our [Discord community](https://discord.activeinference.institute)
 - **Newsletter**: Subscribe for updates and research highlights
 
 ## 📄 License
@@ -993,7 +993,7 @@ This project has been supported by:
 - **📧 Email**: [blanket@activeinference.institute](mailto:blanket@activeinference.institute)
 - **🐛 Issues**: [GitHub Issues](https://github.com/ActiveInferenceInstitute/Active_InferAnts/issues)
 - **💬 Discussions**: [GitHub Discussions](https://github.com/ActiveInferenceInstitute/Active_InferAnts/discussions)
-- **💻 Discord**: [Active Inference Community](https://discord.gg/active-inference)
+- **💻 Discord**: [Active Inference Community](https://discord.activeinference.institute)
 - **📱 Twitter**: [@ActiveInferAnts](https://twitter.com/ActiveInferAnts)
 - **🔬 Research**: [Active Inference Institute](https://activeinference.institute)
 
