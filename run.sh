@@ -263,7 +263,7 @@ gnn_reader() (
     fi
     if [ -z "${GNN_SOURCE_MANIFEST:-}" ]; then
         curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
-            "$release_assets/v6.0.0-source-manifest.json" --output "$manifest"
+            "https://raw.githubusercontent.com/ActiveInferenceInstitute/Generalized_Notation_Notation/56024aa2ba7a07864eb9c985df2d23dc1914392d/interop/v6.0.0-fe5f9cc0-source-manifest.json" --output "$manifest"
     fi
     section "gnn: importers check (qualified release source)"
     "$python" -I - "$bootstrap" "$manifest" "$GNN_ROOT/src" <<'PY'
@@ -275,7 +275,7 @@ from types import ModuleType
 bootstrap, manifest, source = (Path(value).resolve() for value in sys.argv[1:])
 code = bootstrap.read_bytes()
 bootstrap_sha256 = "e04e9114c860a622f26ee8d323ac44b77c6484f5a29bdc7654fb298a9b58c3b2"
-manifest_sha256 = "2913aceadb5d3396b718cef1f4185bd9e0eff4fd85c141167a4ec3cfbc1e5d03"
+manifest_sha256 = "1b11d90e06f1580e8a99b276fd5861ddb5b3c73d80bdd4352d2f3543ec5335b7"
 if hashlib.sha256(code).hexdigest() != bootstrap_sha256:
     raise SystemExit("gnn: bootstrap SHA-256 does not match the reviewed release")
 sys.path.insert(0, str(source))

@@ -104,7 +104,7 @@ The framework's continuous Gaussian agent (`active_infer_ants/agent.py`) is spec
 The specification is validated against the GNN revision pinned in
 [`gnn/upstream.json`](gnn/upstream.json) (schema `gnn-importer-pin/v1`:
 `ActiveInferenceInstitute/Generalized_Notation_Notation` at `v6.0.0`, commit
-`574a43ed25670d52e1e6c0a8418ab25cb2f47041`), read from that pinned commit (via
+`fe5f9cc0d717e71e3855e0029843da4cc98ef3d4`), read from that pinned commit (via
 `git archive`) rather than from the GNN checkout's working tree:
 
 ```bash
