@@ -15,6 +15,11 @@ if ! source "${SCRIPT_DIR}/config.sh"; then
     exit 1
 fi
 
+# BSD awk rejects literal newlines in -v assignments. Both matrices are
+# whitespace-delimited, so flatten the rows without changing their order.
+CONFIG_LIKELIHOOD="${CONFIG_LIKELIHOOD//$'\n'/ }"
+CONFIG_TRANSITION_PROBS="${CONFIG_TRANSITION_PROBS//$'\n'/ }"
+
 # Exact posterior: q(s) = P(o|s) p(s) / P(o).
 # Arguments: prior, observation.
 update_beliefs() {
@@ -25,7 +30,7 @@ update_beliefs() {
             print "ERROR: the model gives observation " o " no probability" > "/dev/stderr"
             exit 1
         }
-        for (s = 1; s <= n; s++) printf "%.17g%s", q[s] / total, s < n ? " " : "\n"
+        for (s = 1; s <= n; s++) printf "%.17g%s", q[s] / total, (s < n ? " " : "\n")
     }'
 }
 
@@ -49,7 +54,7 @@ predict_beliefs() {
             total = 0
             for (from = 1; from <= n; from++)
                 total += q[from] * B[((a - 1) * n + from - 1) * n + to]
-            printf "%.17g%s", total, to < n ? " " : "\n"
+            printf "%.17g%s", total, (to < n ? " " : "\n")
         }
     }'
 }
@@ -90,7 +95,7 @@ format_list() {
     awk -v values="$*" 'BEGIN {
         n = split(values, v)
         printf "["
-        for (i = 1; i <= n; i++) printf "%.4f%s", v[i], i < n ? ", " : "]\n"
+        for (i = 1; i <= n; i++) printf "%.4f%s", v[i], (i < n ? ", " : "]\n")
     }'
 }
 
