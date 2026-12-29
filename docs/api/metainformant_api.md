@@ -23,8 +23,19 @@ Configuration is read from environment variables:
 | `META_API_KEY` | *(empty)* | Enables API-key authentication when set |
 | `META_LOG_LEVEL` | `INFO` | Logging level |
 
-Authentication follows the same convention as the Knowledge API: when
-`META_API_KEY` is unset the service runs in open local/dev mode.
+When `META_API_KEY` is unset the service runs in open local development
+mode. See [Knowledge API authentication](knowledge_api.md#authentication)
+for that service's separate configuration.
+
+## Categorical update
+
+`/api/v1/advanced_infer/` interprets each row as log scores for `K` categories.
+A row starts with one prior count per category. Each step adds a single unit
+of evidence divided between categories according to the row softmax. For
+`n = simulation_steps` (default 100), the returned probabilities are
+`(1 + n * softmax(row)) / (K + n)`. The worker evaluates this recurrence in
+closed form for the same observation repeated `n` times. Equal scores give
+uniform probabilities. The endpoint models no transitions between rows.
 
 ## Admission and task state
 

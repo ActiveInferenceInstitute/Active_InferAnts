@@ -34,7 +34,7 @@ The declared parameterization is the package default (n_dims = 3, the default
 ``complexity`` of InferenceModel / ActiveInferenceAgent.from_config). The
 agent's infer() performs the exact Gaussian posterior update implied by these
 matrices; learn(reward) moves prior_mean toward the posterior mean at
-``learning_rate``. The returned action is the posterior mean: the generative
+``learning_rate * clip(reward, 0, 1)``. The action is the posterior mean. The generative
 model itself has no control input, and the environment consumes the action.
 
 ## StateSpaceBlock
@@ -113,7 +113,7 @@ prior_cov={
 #   Pi_post = H^T R^-1 H + Q^-1 = (sensory_precision + prior_precision) I
 #   mu_post = Pi_post^-1 (H^T R^-1 y + Q^-1 prior_mean)
 # The returned action is mu_post; learn(reward) updates
-#   prior_mean <- prior_mean + learning_rate * (mu_post - prior_mean)
+#   prior_mean <- prior_mean + learning_rate * clip(reward, 0, 1) * (mu_post - prior_mean)
 
 ## Time
 Dynamic

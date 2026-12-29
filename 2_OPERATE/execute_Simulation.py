@@ -103,6 +103,11 @@ class SimulationExecutor:
         self.logger.info("Simulation commencing for %d steps.", max_steps)
 
         for step in range(max_steps):
+            if self.simulation.should_terminate_early():
+                if self.simulation.step_count < self.simulation.environment.max_steps:
+                    self.simulation.early_terminated = True
+                    self.logger.info("Early termination condition met at step %d", step)
+                break
             self._safely_execute(
                 lambda s=step: self._execute_simulation_step(s),
                 f"Step {step} execution",
@@ -110,10 +115,6 @@ class SimulationExecutor:
 
             if self.performance_monitor.should_adjust_parameters(step):
                 self._adjust_simulation_parameters()
-
-            if self.simulation.should_terminate_early():
-                self.logger.info("Early termination condition met at step %d", step)
-                break
 
     def _execute_simulation_step(self, step: int) -> None:
         """Execute a single simulation step."""
@@ -144,7 +145,9 @@ class SimulationExecutor:
             from situational_Antwareness import ConcreteAgentVisualizer
 
             for agent in self.simulation.agents:
-                visualizer = ConcreteAgentVisualizer(agent)
+                visualizer = ConcreteAgentVisualizer(
+                    agent, environment=self.simulation.environment
+                )
                 visualizer.visualize()
         except Exception as e:  # noqa: BLE001 - optional visualization
             self.logger.warning("Optional visualization skipped: %s", e)

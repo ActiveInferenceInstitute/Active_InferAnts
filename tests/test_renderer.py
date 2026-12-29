@@ -74,3 +74,31 @@ def test_failed_post_plot_remains_owned_and_is_removed_on_refresh():
         assert len(renderer.fig.axes) == 2
     finally:
         renderer.close()
+
+
+def test_pheromone_pixel_centres_align_with_entities_on_rectangular_grid():
+    from matplotlib.backend_bases import MouseEvent
+
+    environment = Environment(7, 5, num_food_sources=0, num_nests=0, seed=0)
+    environment.agent_positions = [(4, 1)]
+    environment.deposit_pheromone(4, 1, 0.5)
+    environment.deposit_pheromone(0, 4, 1.0)
+    renderer = SimulationRenderer(environment, [Entity(0, 4)], [])
+    try:
+        renderer.refresh_visualization()
+        renderer.fig.canvas.draw()
+        image = renderer.ax.images[0]
+        assert image.origin == "lower"
+        np.testing.assert_allclose(image.get_extent(), [-0.5, 6.5, -0.5, 4.5])
+        for marker in renderer.ax.collections:
+            x, y = marker.get_offsets()[0]
+            event = MouseEvent(
+                "motion_notify_event",
+                renderer.fig.canvas,
+                *renderer.ax.transData.transform((x, y)),
+            )
+            assert image.get_cursor_data(event) == (
+                0.5 if marker.get_label() == "Ants" else 1.0
+            )
+    finally:
+        renderer.close()

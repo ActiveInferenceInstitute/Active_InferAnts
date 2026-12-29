@@ -1,6 +1,7 @@
 """Tests for the active_infer_ants package (public README API)."""
 
 import numpy as np
+import pytest
 
 from active_infer_ants import (
     ActiveInferenceAgent,
@@ -56,3 +57,31 @@ def test_pheromone_map_never_empty_with_input():
     phero = PheromoneNetwork(colony.agents)
     phero.update_trails(colony.parallel_inference())
     assert phero.get_pheromone_map()
+
+
+def test_reward_weights_preference_learning_without_changing_gaussian_action():
+    for reward, weight in ((-1.0, 0), (0.0, 0), (0.25, 0.25), (1.0, 1), (2.0, 1)):
+        agent = ActiveInferenceAgent(n_dims=2, learning_rate=0.4, seed=3)
+        agent.preferred[:] = [2.0, 1.0]
+        prior = agent.preferred.copy()
+        observation = np.array([1.0, 8.0])
+        expected = (2 * prior + 5 * observation) / 7
+        action = agent.infer(observation)
+        np.testing.assert_allclose(action, expected)
+        action[:] = 0
+        agent.learn(reward)
+        np.testing.assert_allclose(agent.mu, expected)
+        np.testing.assert_allclose(
+            agent.preferred, prior + 0.4 * weight * (expected - prior)
+        )
+        assert agent.history == [reward]
+
+
+def test_nonfinite_reward_cannot_corrupt_the_prior_or_history():
+    agent = ActiveInferenceAgent(n_dims=2, seed=3)
+    agent.infer(np.array([1.0, 2.0]))
+    for reward in (np.nan, np.inf, -np.inf):
+        with pytest.raises(ValueError, match="finite"):
+            agent.learn(reward)
+    np.testing.assert_array_equal(agent.preferred, np.zeros(2))
+    assert agent.history == []

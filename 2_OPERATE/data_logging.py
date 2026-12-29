@@ -44,7 +44,11 @@ class DataLogger:
         if simulation is not None:
             results = getattr(simulation, "aggregate_results", None)
             if callable(results):
-                record.update({"step_metrics": results()})
+                # The full trajectory belongs in the final result. Keeping every
+                # prefix would grow the executor's per-step report quadratically.
+                record["step_metrics"] = {
+                    key: value for key, value in results().items() if key != "rewards"
+                }
         self.records.append(record)
 
     def save_results(self, results: dict[str, Any]) -> str:

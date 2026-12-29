@@ -12,9 +12,10 @@ import hmac
 import logging
 import os
 import sqlite3
+from contextlib import asynccontextmanager
 from typing import Any
 
-from fastapi import Depends, FastAPI, HTTPException, Query
+from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.openapi.utils import get_openapi
 from fastapi.responses import RedirectResponse
@@ -37,12 +38,12 @@ class Config:
         "KNOWLEDGE_DB_URL",
         "sqlite:///./knowledge.db",  # safe local default; override in production
     )
-    MONGODB_URL = _env("KNOWLEDGE_MONGO_URL", "mongodb://localhost:27017/")
+    MONGODB_URL = _env("KNOWLEDGE_MONGO_URL")
     MONGO_DB = _env("KNOWLEDGE_MONGO_DB", "knowledge_db")
-    REDIS_URL = _env("KNOWLEDGE_REDIS_URL", "redis://localhost:6379/0")
-    ELASTICSEARCH_URL = _env("KNOWLEDGE_ES_URL", "http://localhost:9200")
+    REDIS_URL = _env("KNOWLEDGE_REDIS_URL")
+    ELASTICSEARCH_URL = _env("KNOWLEDGE_ES_URL")
     ES_INDEX = _env("KNOWLEDGE_ES_INDEX", "knowledge")
-    NEO4J_URL = _env("KNOWLEDGE_NEO4J_URL", "bolt://localhost:7687")
+    NEO4J_URL = _env("KNOWLEDGE_NEO4J_URL")
     NEO4J_USER = _env("KNOWLEDGE_NEO4J_USER", "neo4j")
     NEO4J_PASSWORD = _env("KNOWLEDGE_NEO4J_PASSWORD", "")
     # No default API key. Without one the CRUD routes fail closed unless the
@@ -66,10 +67,32 @@ logging.basicConfig(
 )
 logger = logging.getLogger("knowledge_api")
 
+
 # --------------------------------------------------------------------------- #
 # App + CORS
 # --------------------------------------------------------------------------- #
+def _empty_clients():
+    return dict.fromkeys(("mongo", "redis", "es", "neo4j"))
+
+
+@asynccontextmanager
+async def _lifespan(_: FastAPI):
+    """Own one synchronous client per configured store for this app lifespan."""
+    clients = _build_clients()
+    try:
+        # Starlette copies lifespan state into each request on this server.
+        yield {"secondary_clients": clients}
+    finally:
+        for name, client in clients.items():
+            if client is not None:
+                try:
+                    client.close()
+                except Exception:
+                    logger.warning("Could not close %s client", name)
+
+
 app = FastAPI(
+    lifespan=_lifespan,
     title="Knowledge API",
     description="API for managing knowledge across multiple databases",
     version="3.1.0",
@@ -164,14 +187,16 @@ class KnowledgeBase(BaseModel):
 # --------------------------------------------------------------------------- #
 # Optional sync clients for the secondary stores (gracefully Optional)
 # --------------------------------------------------------------------------- #
-def _get_clients():
-    """Return sync clients for the configured secondary stores.
+def _get_clients(request: Request | None):
+    # Direct calls and ASGI servers without lifespan support remain SQL-only.
+    if request is None or not hasattr(request.state, "secondary_clients"):
+        return _empty_clients()
+    return request.state.secondary_clients
 
-    Each is lazy/optional: if the driver is unavailable or the store unreachable
-    the corresponding entry is None, and the sync helper ignores it. This keeps a
-    single-source installation (SQLite only) fully usable.
-    """
-    clients = {"mongo": None, "redis": None, "es": None, "neo4j": None}
+
+def _build_clients():
+    """Construct enabled drivers once. Failures leave only that store disabled."""
+    clients = _empty_clients()
     if config.MONGODB_URL:
         try:
             from pymongo import MongoClient
@@ -180,7 +205,7 @@ def _get_clients():
                 config.MONGODB_URL, serverSelectionTimeoutMS=1000
             )
         except Exception as e:  # pragma: no cover - env dependent
-            logger.warning("Mongo unavailable: %s", e)
+            logger.warning("Mongo unavailable (%s)", type(e).__name__)
     if config.REDIS_URL:
         try:
             import redis
@@ -189,7 +214,7 @@ def _get_clients():
                 config.REDIS_URL, socket_connect_timeout=1
             )
         except Exception as e:  # pragma: no cover
-            logger.warning("Redis unavailable: %s", e)
+            logger.warning("Redis unavailable (%s)", type(e).__name__)
     if config.ELASTICSEARCH_URL:
         try:
             from elasticsearch import Elasticsearch
@@ -198,7 +223,7 @@ def _get_clients():
                 config.ELASTICSEARCH_URL, request_timeout=1, max_retries=0
             )
         except Exception as e:  # pragma: no cover
-            logger.warning("Elasticsearch unavailable: %s", e)
+            logger.warning("Elasticsearch unavailable (%s)", type(e).__name__)
     if config.NEO4J_URL:
         try:
             from neo4j import GraphDatabase
@@ -208,7 +233,7 @@ def _get_clients():
                 auth=(config.NEO4J_USER, config.NEO4J_PASSWORD),
             )
         except Exception as e:  # pragma: no cover
-            logger.warning("Neo4j unavailable: %s", e)
+            logger.warning("Neo4j unavailable (%s)", type(e).__name__)
     return clients
 
 
@@ -299,6 +324,7 @@ def create_knowledge(
     knowledge: KnowledgeBase,
     db: Session = Depends(get_db),
     _: str | None = Depends(get_api_key),
+    request: Request = None,
 ):
     try:
         existing = (
@@ -314,7 +340,7 @@ def create_knowledge(
         db.add(item)
         db.commit()
         db.refresh(item)
-        _sync_to_secondary(_get_clients(), knowledge)
+        _sync_to_secondary(_get_clients(request), knowledge)
         logger.info("Knowledge created: %s", knowledge.source)
         return {"message": "Knowledge created successfully", "id": item.id}
     except HTTPException:
@@ -364,6 +390,7 @@ def update_knowledge(
     knowledge: KnowledgeBase,
     db: Session = Depends(get_db),
     _: str | None = Depends(get_api_key),
+    request: Request = None,
 ):
     try:
         if source != knowledge.source:
@@ -376,7 +403,7 @@ def update_knowledge(
         item.content = knowledge.content
         item.updated_at = func.now()
         db.commit()
-        _sync_to_secondary(_get_clients(), knowledge)
+        _sync_to_secondary(_get_clients(request), knowledge)
         logger.info("Knowledge updated: %s", source)
         return {"message": "Knowledge updated successfully"}
     except HTTPException:
@@ -395,6 +422,7 @@ def delete_knowledge(
     source: str,
     db: Session = Depends(get_db),
     _: str | None = Depends(get_api_key),
+    request: Request = None,
 ):
     try:
         item = db.query(KnowledgeItem).filter(KnowledgeItem.source == source).first()
@@ -402,7 +430,7 @@ def delete_knowledge(
             raise HTTPException(status_code=404, detail="Knowledge not found")
         db.delete(item)
         db.commit()
-        _delete_from_secondary(_get_clients(), source)
+        _delete_from_secondary(_get_clients(request), source)
         logger.info("Knowledge deleted: %s", source)
         return {"message": "Knowledge deleted successfully"}
     except HTTPException:

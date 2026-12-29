@@ -4,6 +4,7 @@ from abc import ABC, abstractmethod
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timedelta
 from enum import Enum, auto
+from html import escape
 from typing import Any, Dict, List, Optional
 
 
@@ -139,6 +140,11 @@ class TextReportGenerator(ReportGenerator):
         return "\n".join(report_lines)
 
 
+def _html(value: Any) -> str:
+    """Render specification values as text inside the fixed HTML markup."""
+    return escape(str(value), quote=True)
+
+
 class HTMLReportGenerator(ReportGenerator):
     def generate(self, data: Dict[str, Any]) -> str:
         """
@@ -150,48 +156,48 @@ class HTMLReportGenerator(ReportGenerator):
         Returns:
             str: The generated HTML report.
         """
-        html_content = f"<h1>Follow-Up Specification: {data['name']}</h1>"
+        html_content = f"<h1>Follow-Up Specification: {_html(data['name'])}</h1>"
 
         html_content += "<h2>Updates</h2><ul>"
         for update in data["updates"]:
-            html_content += (
-                f"<li>{update['area']} (Priority: {update['priority']})</li>"
-            )
+            html_content += f"<li>{_html(update['area'])} (Priority: {_html(update['priority'])})</li>"
         html_content += "</ul>"
 
         html_content += "<h2>Sessions</h2><ul>"
         for session in data["sessions"]:
-            html_content += f"<li>{session['type']} on {session['date']} for {session['duration']} seconds</li>"
+            html_content += f"<li>{_html(session['type'])} on {_html(session['date'])} for {_html(session['duration'])} seconds</li>"
         html_content += "</ul>"
 
         html_content += "<h2>Debrief Details</h2><ul>"
         for key, value in data["debrief"].items():
-            html_content += f"<li><strong>{key}:</strong> {value}</li>"
+            html_content += f"<li><strong>{_html(key)}:</strong> {_html(value)}</li>"
         html_content += "</ul>"
 
         html_content += "<h2>Plan Details</h2><ul>"
         for key, value in data["plan"].items():
-            html_content += f"<li><strong>{key}:</strong> {value}</li>"
+            html_content += f"<li><strong>{_html(key)}:</strong> {_html(value)}</li>"
         html_content += "</ul>"
 
         html_content += "<h2>Stakeholders</h2><ul>"
         for stakeholder in data["stakeholders"]:
-            html_content += f"<li>{stakeholder['name']} ({stakeholder['role']})</li>"
+            html_content += (
+                f"<li>{_html(stakeholder['name'])} ({_html(stakeholder['role'])})</li>"
+            )
         html_content += "</ul>"
 
         html_content += "<h2>Metrics</h2><ul>"
         for key, value in data["metrics"].items():
-            html_content += f"<li><strong>{key}:</strong> {value}</li>"
+            html_content += f"<li><strong>{_html(key)}:</strong> {_html(value)}</li>"
         html_content += "</ul>"
 
         html_content += "<h2>Timeline</h2><ul>"
         for key, value in data["timeline"].items():
-            html_content += f"<li><strong>{key}:</strong> {value}</li>"
+            html_content += f"<li><strong>{_html(key)}:</strong> {_html(value)}</li>"
         html_content += "</ul>"
 
         html_content += "<h2>Resources</h2><ul>"
         for resource in data["resources"]:
-            html_content += f"<li>{resource['name']} ({resource['type']}): {resource['allocation']}%</li>"
+            html_content += f"<li>{_html(resource['name'])} ({_html(resource['type'])}): {_html(resource['allocation'])}%</li>"
         html_content += "</ul>"
 
         return html_content

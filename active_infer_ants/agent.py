@@ -11,9 +11,8 @@ class ActiveInferenceAgent:
     """A minimal active-inference agent.
 
     Maintains a (Gaussian) belief over the latent state, fuses observations
-    weighted by ``sensory_precision``, and selects actions that minimise expected
-    free energy — here approximated as the precision-weighted mismatch between the
-    current belief and a desired (prior) state.
+    weighted by ``sensory_precision``, and returns the posterior mean as
+    its action. Environments map that vector to their own action space.
 
     Parameters
     ----------
@@ -67,17 +66,17 @@ class ActiveInferenceAgent:
         self.mu = (
             self.prior_precision * self.preferred + self.sensory_precision * obs
         ) / self.pi
-        # Action that minimises expected free energy: move toward the preferred
-        # state (the belief already encodes the mismatch).
-        action = self.preferred + (self.mu - self.preferred)
-        return action
+        # Keep the posterior independent of any in-place action mapping.
+        return self.mu.copy()
 
     def learn(self, reward: float) -> None:
-        """Update the preferred state toward recently rewarded actions."""
-        self.preferred = self.preferred + self.learning_rate * (
-            self.mu - self.preferred
-        )
-        self.history.append(float(reward))
+        """Move the prior toward this posterior in proportion to bounded reward."""
+        reward = float(reward)
+        if not np.isfinite(reward):
+            raise ValueError("Reward must be finite")
+        weight = self.learning_rate * min(1.0, max(0.0, reward))
+        self.preferred = self.preferred + weight * (self.mu - self.preferred)
+        self.history.append(reward)
 
     def visualize_beliefs(self) -> None:
         """Print a plain-text summary of the current belief (no matplotlib needed)."""

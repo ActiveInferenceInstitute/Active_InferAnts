@@ -19,29 +19,24 @@
 # Interpreter: $PYTHON if set, else .venv/bin/python, else python3.
 set -euo pipefail
 
-# The gate is qualified on one uv release. `required-version` in pyproject.toml
-# (or uv.toml) is the wider install compatibility floor; this is the version the
-# gate actually tests. Keep it in sync with the CI setup-uv pin.
+# Only setup runs uv. Keep this exact release in sync with CI.
 UV_GATE_VERSION="0.13.6"
 
 check_uv_version() {
     local have
     have="$(command -v uv >/dev/null 2>&1 && uv --version 2>/dev/null | awk '{print $2}')" || true
     if [ -z "$have" ]; then
-        echo "gate requires uv ${UV_GATE_VERSION}, found none on PATH" >&2
+        echo "setup requires uv ${UV_GATE_VERSION}, found none on PATH" >&2
         echo "install it from https://docs.astral.sh/uv/ and retry" >&2
         exit 127
     fi
     if [ "$have" != "$UV_GATE_VERSION" ]; then
-        echo "gate requires uv ${UV_GATE_VERSION}, found ${have} — run \`uv self update --version ${UV_GATE_VERSION}\` or use the pinned toolchain (e.g. \`uv tool run --from uv==${UV_GATE_VERSION} uv run ...\`)" >&2
-        echo "the compatibility floor is declared by required-version; this gate tests ${UV_GATE_VERSION}" >&2
+        echo "setup requires uv ${UV_GATE_VERSION}, found ${have} — run \`uv self update --version ${UV_GATE_VERSION}\` or use the pinned toolchain (e.g. \`uv tool run --from uv==${UV_GATE_VERSION} uv run ...\`)" >&2
         exit 2
     fi
 }
 
-check_uv_version
-
-ROOT=$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+ROOT=$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 cd "$ROOT"
 
 resolve_python() {
@@ -95,7 +90,8 @@ usage() {
     for entry in "${arm_help[@]}"; do
         printf '  %-10s %s\n' "${entry%%|*}" "${entry#*|}"
     done
-    printf '\nInterpreter: $PYTHON if set, else .venv/bin/python, else python3.\n'
+    printf '\nOnly setup requires uv %s.\n' "$UV_GATE_VERSION"
+    printf 'The interpreter comes from PYTHON, then .venv/bin/python, then python3.\n'
     printf 'The gnn, test-full, gate, and metrics arms require Node.js 22, 24, or 26 on PATH.\n'
     printf 'The gnn and test-full test runs write JUnit XML under .cache/test-reports/.\n'
 }
@@ -118,6 +114,7 @@ section() {
 }
 
 setup() {
+    check_uv_version
     section "setup: uv sync --locked --extra dev --extra docs"
     uv sync --locked --extra dev --extra docs --python "${UV_PYTHON:-$PY}"
     # Later arms in the same call must use the environment just created.

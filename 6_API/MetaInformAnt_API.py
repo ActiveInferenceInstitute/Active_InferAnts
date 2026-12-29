@@ -1,8 +1,8 @@
 """
 MetaInformAnt API — advanced / federated Active-Inference meta-information service.
 
-Self-contained FastAPI service that runs nuclear Active-Inference-style updates
-(numPy) on request data in the background, tracks task status, and exposes health
+Self-contained FastAPI service that runs categorical belief updates and federated
+averaging on request data in the background, tracks task status, and exposes health
 and metrics. Authentication is a constant-time environment-configured API key
 (enabled when ``META_API_KEY`` is set, open otherwise).
 """
@@ -86,7 +86,11 @@ def _normalise(data: dict[str, list[float]]) -> np.ndarray:
 class AdvancedInferenceRequest(BaseModel):
     data: dict[str, list[float]]
     inference_type: str | None = Field(default="default")
-    simulation_steps: int | None = Field(default=100, gt=0)
+    simulation_steps: int | None = Field(
+        default=100,
+        gt=0,
+        description="Number of repeated fractional evidence updates per row",
+    )
     agent_params: dict[str, Any] | None = None
     niche_params: dict[str, Any] | None = None
 
@@ -122,19 +126,25 @@ class TaskResponse(BaseModel):
 # Engines (real numPy implementations)
 # --------------------------------------------------------------------------- #
 def active_inference_update(matrix: np.ndarray, steps: int) -> np.ndarray:
-    """Normalise rows as beliefs and iteratively converge via belief updating.
+    """Return categorical posterior means after repeated soft observations.
 
-    Each observation channel is treated as a belief vector that is smoothed
-    toward its stable point with a precision-weighted update — a minimal but real
-    active-inference-style message passing.
+    Each row holds log scores. With a symmetric Dirichlet(1, ..., 1) prior,
+    each step adds one fractional count vector given by the row softmax.
+    For fixed input we can compute the result of all the steps in closed form.
     """
-    beliefs = matrix / (np.linalg.norm(matrix, axis=1, keepdims=True) + 1e-12)
-    for _ in range(int(steps)):
-        # Bayesian-ish update: posterior proportional to precision*variance weighting.
-        precision = 1.0 / (np.var(beliefs, axis=1, keepdims=True) + 1e-12)
-        update = beliefs * precision
-        beliefs = update / (np.linalg.norm(update, axis=1, keepdims=True) + 1e-12)
-    return beliefs
+    scores = np.asarray(matrix, dtype=float)
+    if scores.ndim != 2 or not scores.size or not np.isfinite(scores).all():
+        raise ValueError("Expected a nonempty finite matrix")
+    if steps < 1:
+        raise ValueError("steps must be positive")
+    # Subtracting two extreme, finite scores can yield -inf. Its limiting
+    # evidence is zero and each row has at least one unit weight.
+    with np.errstate(over="ignore", under="ignore"):
+        weights = np.exp(scores - scores.max(axis=1, keepdims=True))
+    evidence = weights / weights.sum(axis=1, keepdims=True)
+    categories = scores.shape[1]
+    total = categories + int(steps)
+    return 1 / total + (int(steps) / total) * evidence
 
 
 def federated_average_update(

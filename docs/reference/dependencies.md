@@ -39,9 +39,6 @@ The Knowledge API uses these best-effort secondary stores. Install with
 | `redis` | 6_API | Redis cache (secondary store) |
 | `elasticsearch` | 6_API | Search engine (secondary store) |
 | `neo4j` | 6_API | Neo4j graph database (secondary store) |
-| `motor` | 6_API | Async MongoDB driver (reserved) |
-| `aiocache` | 6_API | Async caching (reserved) |
-| `aioredis` | 6_API | Async Redis client (reserved) |
 | `psutil` | Benchmarking | Process/memory metrics |
 
 ## Optional / Subsystem Dependencies

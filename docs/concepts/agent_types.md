@@ -51,7 +51,7 @@ Colony-level agent aggregating `ActiveNestmate` populations.
 
 | Inspected | Analysis |
 |-----------|----------|
-| A, B, C, D, G, F matrices | Shape, size, eigenvalues, entropy, condition number |
+| A, B, C, D, G, F matrices | Shape, size, singular values, singular-value entropy and condition number per matrix or action slice |
 | Position | Environmental location |
 | Influence factor | Environmental coupling |
 | Agent-specific info | Nestmate config, colony config, foraging strategy, defense capabilities |

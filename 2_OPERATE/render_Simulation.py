@@ -56,8 +56,8 @@ class SimulationRenderer:
     def _configure_plot_environment(self) -> None:
         """Set up the plot environment for the simulation."""
         try:
-            self.ax.set_xlim(0, self.simulation_environment.width)
-            self.ax.set_ylim(0, self.simulation_environment.height)
+            self.ax.set_xlim(-0.5, self.simulation_environment.width - 0.5)
+            self.ax.set_ylim(-0.5, self.simulation_environment.height - 0.5)
             self.ax.set_title(
                 "Advanced Ant Colony Optimization Simulation",
                 fontsize=20,
@@ -105,12 +105,8 @@ class SimulationRenderer:
             pheromone_levels,
             cmap=self.colormap,
             alpha=0.6,
-            extent=[
-                0,
-                self.simulation_environment.width,
-                0,
-                self.simulation_environment.height,
-            ],
+            # With lower origin, default pixel centres are exactly (x, y).
+            origin="lower",
             interpolation="gaussian",
             zorder=1,
         )

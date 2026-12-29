@@ -322,3 +322,43 @@ def test_session_attendees_are_owned_per_session_and_not_aliased_to_caller(follo
     )
     attendees.append("later caller mutation")
     assert first.sessions[1].attendees == ["original"]
+
+
+def test_html_report_escapes_fields_and_mapping_keys_only_at_render_time(followup):
+    from html import escape
+
+    value = """<a href="link">&'label'</a><script>test</script>"""
+    data = {
+        "name": value,
+        "updates": [{"area": value, "priority": value}],
+        "sessions": [{"type": value, "date": value, "duration": value}],
+        "debrief": {value: value},
+        "plan": {value: value},
+        "stakeholders": [{"name": value, "role": value}],
+        "metrics": {value: value},
+        "timeline": {value: value},
+        "resources": [{"name": value, "type": value, "allocation": value}],
+    }
+    report = followup.HTMLReportGenerator().generate(data)
+    assert report.count(escape(value, quote=True)) == 19
+    assert "<script>" not in report and "<a " not in report
+    assert report.startswith("<h1>Follow-Up Specification: ")
+    assert data["name"] == value
+
+
+def test_html_report_from_import_escapes_nested_values(followup, tmp_path):
+    item = minimal(followup)
+    item.name = "<em>Review</em>"
+    item.add_update_area("R&D", 2, "owner")
+    item.set_metrics({"a": ["<img>"]}, {"b": 5}, "once")
+    path = tmp_path / "review.json"
+    item.export_to_json(str(path))
+    loaded = minimal(followup)
+    loaded.import_from_json(str(path))
+    report = followup.HTMLReportGenerator().generate(
+        loaded.generate_followup_specification()
+    )
+    assert "&lt;em&gt;Review&lt;/em&gt;" in report
+    assert "R&amp;D (Priority: 2)" in report
+    assert "&lt;img&gt;" in report and "<img>" not in report
+    assert loaded.name == item.name

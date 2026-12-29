@@ -21,6 +21,12 @@ repository root — the arms are the exact commands CI runs
 | [`test_active_infer_ants.py`](test_active_infer_ants.py) | The `active_infer_ants` package public API |
 | [`test_knowledge_api.py`](test_knowledge_api.py) | Knowledge API CRUD and status codes |
 | [`test_meta_api.py`](test_meta_api.py) | MetaInformAnt API engines and endpoints |
+| [`test_agent_visualizer.py`](test_agent_visualizer.py) | Action slices, singular-value diagnostics and optional environment plots |
+| [`test_encryption_service.py`](test_encryption_service.py) | Local Fernet credential validation, rotation and interoperability |
+| [`test_security_utilities.py`](test_security_utilities.py) | Tier policies, local telemetry, compression and provider boundaries |
+| [`test_project_contracts.py`](test_project_contracts.py) | API dependencies, setup toolchain checks and B tensor documentation |
+| [`test_followup_contracts.py`](test_followup_contracts.py) | Typed follow-up import and escaped HTML rendering |
+| [`test_renderer.py`](test_renderer.py) | Live positions, heatmap alignment and figure ownership |
 | [`test_measure_fixes.py`](test_measure_fixes.py) | The 3_MEASURE correctness fixes |
 | [`test_serializer.py`](test_serializer.py) | The restricted-unpickler security fix |
 | [`test_simulation_pipeline.py`](test_simulation_pipeline.py) | The 2_OPERATE plan → execute → render pipeline |

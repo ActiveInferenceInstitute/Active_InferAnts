@@ -15,8 +15,8 @@ Active InferAnts implements the discrete-state Active Inference framework with t
 ### Matrices
 
 The canonical dimensions follow the registry contract: A is observation×state
-(3×4), B is state×action×state (4×2×4), C is over observations (3), and D is
-over states (4).
+(3×4), B is next state × current state × action (4×4×2), C is over
+observations (3), and D is over states (4).
 
 #### A Matrix — Likelihood Model
 
@@ -32,9 +32,9 @@ Each column sums to 1 (for each hidden state, observations sum to 1).
 
 #### B Matrix — Transition Model
 
-State transition probabilities given actions. P(s'|s,a). With 4 states and 2
-actions this is a 4×2×4 tensor; the action-0 slice is the identity (stay) and
-the action-1 slice is a cyclic shift (move):
+`B[s', s, a]` gives the probability of next state `s'` given state `s`
+and action `a`. Each action selects a 4×4 matrix from the 4×4×2 tensor.
+Action 0 leaves the state unchanged and action 1 shifts it cyclically.
 
 ```
 B[:, :, 0] = [[1, 0, 0, 0],

@@ -37,16 +37,16 @@ The language implementations use a shared A/B/C/D generative-model vocabulary wh
 | Matrix | Name | Shape | Description |
 |--------|------|-------|-------------|
 | **A** | Likelihood | (obs × states) | P(observation \| hidden state) |
-| **B** | Transition | (states × actions × states) | P(next_state \| state, action) |
+| **B** | Transition | (states × states × actions), 4×4×2 | `B[s', s, a]` = P(next_state \| state, action) |
 | **C** | Preferences | (observations,) | Log-preferences over observations |
 | **D** | Prior | (states,) | Prior beliefs over initial states |
 
 ### Simulation Trace
 
-Output from `2_OPERATE`, consumed by `3_MEASURE`:
-- Agent positions, belief trajectories, action histories
-- Cognitive load scores and behavioral metrics
-- Environmental state evolution
+The grid planner exports one colony mean per step in `rewards`, its mean in
+`mean_reward` and the last step's mean in `final_reward`. The result also
+includes the final environment snapshot, step and agent counts, pheromone
+total and early-stop flag. Individual agent histories remain in memory.
 
 ### Measurement Output
 

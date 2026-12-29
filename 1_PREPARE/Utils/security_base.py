@@ -3,11 +3,13 @@ Base class for security-critical services with common functionality.
 New file containing shared security infrastructure.
 """
 import logging
-from abc import ABC, abstractmethod
-from typing import Optional, Type, Dict, Any, Tuple
-from datetime import datetime, timedelta
-from pydantic import BaseModel, validator
 import time
+from abc import ABC
+from datetime import datetime
+from typing import Any, Dict, Optional, Tuple
+
+from pydantic import BaseModel, Field
+
 
 class SecurityConfigSchema(BaseModel):
     """Centralized security configuration model"""
@@ -18,14 +20,10 @@ class SecurityConfigSchema(BaseModel):
         'hashing': ['sha256', 'blake2b']
     }
     key_rotation_interval: int = 90  # Days
-    max_compression_ratio: float = 10.0
+    max_compression_ratio: float = Field(default=10.0, ge=1, le=100)
     audit_log_path: str = "/var/log/security_audit.log"
+    data_anonymization: bool = False
 
-    @validator('max_compression_ratio')
-    def validate_compression_ratio(cls, v):
-        if v < 1 or v > 100:
-            raise ValueError("Compression ratio must be between 1 and 100")
-        return v
 
 class SecurityServiceBase(ABC):
     """Augmented with identity verification and request throttling"""
