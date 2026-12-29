@@ -5,6 +5,7 @@ tools are missing, or when it downloads packages and LANGUAGE_PORT_DOWNLOADS is 
 """
 
 import os
+import platform
 import re
 import shutil
 import subprocess
@@ -179,6 +180,8 @@ def test_every_language_has_a_check_or_a_stated_exception():
 
 @pytest.mark.parametrize("name", sorted(PORTS))
 def test_port_matches_the_reference(tmp_path, name):
+    if name == "Assembly" and (sys.platform != "linux" or platform.machine() != "x86_64"):
+        pytest.skip("the NASM port links x86-64 Linux ELF objects")
     if name in DOWNLOADS and os.environ.get("LANGUAGE_PORT_DOWNLOADS") != "1":
         pytest.skip("downloads packages; set LANGUAGE_PORT_DOWNLOADS=1 to run it")
     result = run_port(tmp_path, name, *PORTS[name])

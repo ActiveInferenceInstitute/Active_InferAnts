@@ -32,8 +32,8 @@ fi
 
 echo "🚀 Running Swift active inference simulation..."
 
-# Check if Package.swift exists for Swift Package Manager
-if [ -f "Package.swift" ]; then
+# The single source can also be compiled directly in restricted build environments.
+if [ -f "Package.swift" ] && [ "${SWIFT_DIRECT_BUILD:-0}" != 1 ]; then
     echo "📦 Using Swift Package Manager..."
 
     # Build and run with Swift Package Manager

@@ -26,6 +26,8 @@ Needs Swift 5.9 or later.
 ./run.sh
 ```
 
+Set `SWIFT_DIRECT_BUILD=1` to compile the same source with `swiftc` when Swift Package Manager is unavailable.
+
 ## Using the agent
 
 ```swift

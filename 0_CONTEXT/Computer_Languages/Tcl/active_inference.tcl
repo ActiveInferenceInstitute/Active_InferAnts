@@ -4,7 +4,7 @@
 # Perception minimizes variational free energy and planning minimizes expected
 # free energy, as defined in ../FREE_ENERGY.md.
 
-package require Tcl 8.5
+package require Tcl 8.5 9.0
 
 # A is P(o|s), one row per observation. B gives, per action, the probability of
 # staying and of moving to the next state. C holds log preferences.
