@@ -21,6 +21,7 @@ import json
 import os
 import platform
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -134,28 +135,27 @@ def test_declared_dimensions_match_the_agent() -> None:
     assert dimensions["prior_mean"] == (dimension,)
 
 
-@pytest.mark.parametrize("arm", ("gnn", "test-full", "gate", "metrics"))
-def test_full_arms_require_node_before_preparing_gnn(tmp_path: Path, arm: str) -> None:
+@pytest.fixture
+def isolated_runner(tmp_path: Path) -> tuple[str, Path]:
+    """Run the real entrypoint with dirname available but no uv, Node or GNN."""
     bash = shutil.which("bash")
     dirname = shutil.which("dirname")
-    awk = shutil.which("awk")
-    assert bash is not None and dirname is not None and awk is not None
-
-    # Run the real entrypoint in a fresh directory with neither Node nor a GNN
-    # pin. A preflight that ran after parser preparation would fail on the pin.
-    # The uv version check comes first, so give it the version it asks for.
+    assert bash is not None and dirname is not None
     runner = tmp_path / "run.sh"
     shutil.copyfile(Path(__file__).resolve().parents[1] / "run.sh", runner)
-    (tmp_path / "dirname").symlink_to(dirname)
-    (tmp_path / "awk").symlink_to(awk)
-    version = re.search(r'^UV_GATE_VERSION="(.+)"$', runner.read_text(), re.MULTILINE)
-    assert version is not None
-    uv = tmp_path / "uv"
-    uv.write_text(f"#!{bash}\necho 'uv {version.group(1)}'\n")
-    uv.chmod(0o755)
+    command = tmp_path / "dirname"
+    command.write_text(f'#!{bash}\nexec {shlex.quote(dirname)} "$@"\n')
+    command.chmod(0o700)
+    return bash, runner
+
+
+@pytest.mark.parametrize("arm", ("gnn", "test-full", "gate", "metrics"))
+def test_full_arms_require_node_before_preparing_gnn(isolated_runner, arm: str) -> None:
+    # These arms must reach the Node preflight without uv on PATH.
+    bash, runner = isolated_runner
     result = subprocess.run(
         [bash, str(runner), arm],
-        env={"PATH": str(tmp_path), "PYTHON": sys.executable},
+        env={"PATH": str(runner.parent), "PYTHON": sys.executable},
         capture_output=True,
         text=True,
         check=False,
@@ -166,17 +166,11 @@ def test_full_arms_require_node_before_preparing_gnn(tmp_path: Path, arm: str) -
     assert "put node on PATH" in result.stderr
 
 
-def test_the_gate_says_when_uv_is_missing(tmp_path: Path) -> None:
-    bash = shutil.which("bash")
-    dirname = shutil.which("dirname")
-    assert bash is not None and dirname is not None
-
-    runner = tmp_path / "run.sh"
-    shutil.copyfile(Path(__file__).resolve().parents[1] / "run.sh", runner)
-    (tmp_path / "dirname").symlink_to(dirname)
+def test_setup_says_when_uv_is_missing(isolated_runner) -> None:
+    bash, runner = isolated_runner
     result = subprocess.run(
-        [bash, str(runner), "lint"],
-        env={"PATH": str(tmp_path), "PYTHON": sys.executable},
+        [bash, str(runner), "setup"],
+        env={"PATH": str(runner.parent), "PYTHON": sys.executable},
         capture_output=True,
         text=True,
         check=False,

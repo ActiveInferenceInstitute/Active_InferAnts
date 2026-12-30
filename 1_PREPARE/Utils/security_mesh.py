@@ -1,46 +1,60 @@
-from typing import Dict, Any
-from prometheus_client import start_http_server, Counter
+"""Process-local telemetry for explicitly supplied services."""
+
+from __future__ import annotations
+
+import logging
+from collections import Counter
+from collections.abc import Callable
+from typing import Any
+
 from networkx import DiGraph
 
-class SecurityTelemetry:
-    """Advanced service mesh observability with anomaly detection"""
-    
-    def __init__(self, port: int = 9090):
-        self.metrics = {
-            'encryption_ops': Counter('sec_encryption_total', 'Encryption operations'),
-            'decryption_failures': Counter('sec_decryption_failures', 'Failed decryptions'),
-            'audit_events': Counter('sec_audit_events', 'Security audit events')
-        }
-        start_http_server(port)
-        self.service_graph = DiGraph()
-        self._init_anomaly_detection()
-        
-    def wrap_service(self, service: Any) -> Any:
-        """Instrument security services with telemetry"""
-        class InstrumentedService(service.__class__):
-            def encrypt(self, data):
-                self.telemetry.metrics['encryption_ops'].inc()
-                return super().encrypt(data)
-                
-            # Similar instrumentation for other methods
-        return InstrumentedService() 
+logger = logging.getLogger(__name__)
 
-    def track_service_interaction(self, source: str, target: str):
-        """Build service dependency graph for anomaly detection"""
+
+class SecurityTelemetry:
+    """Record local counters and service interactions without binding a socket."""
+
+    def __init__(
+        self,
+        port: int | None = None,
+        *,
+        anomaly_score: Callable[[DiGraph], float] | None = None,
+    ):
+        if port is not None:
+            raise NotImplementedError("An HTTP metrics exporter is not implemented")
+        self.metrics: Counter[str] = Counter()
+        self.service_graph = DiGraph()
+        self.anomaly_score = anomaly_score
+
+    def wrap_service(self, service: Any) -> Any:
+        """Delegate to the configured instance, preserving its existing state."""
+        metrics = self.metrics
+
+        class InstrumentedService:
+            def __getattr__(self, name):
+                return getattr(service, name)
+
+            def encrypt(self, data):
+                metrics["encryption_ops"] += 1
+                return service.encrypt(data)
+
+            def decrypt(self, token):
+                try:
+                    return service.decrypt(token)
+                except Exception:
+                    metrics["decryption_failures"] += 1
+                    raise
+
+        return InstrumentedService()
+
+    def track_service_interaction(self, source: str, target: str) -> None:
         self.service_graph.add_edge(source, target)
-        self._detect_anomalous_patterns()
-        
-    def _init_anomaly_detection(self):
-        """Machine learning model for service behavior analysis"""
-        # Implementation would use TensorFlow/PyTorch
-        self.anomaly_model = load_behavior_model()
-        
-    def _detect_anomalous_patterns(self):
-        """Real-time service graph analysis"""
-        features = self._extract_graph_features()
-        prediction = self.anomaly_model.predict(features)
-        if prediction > 0.8:
-            self.log_audit_event("SERVICE_GRAPH_ANOMALY", {
-                "confidence": prediction,
-                "features": features
-            }) 
+        if self.anomaly_score is None:
+            return
+        score = float(self.anomaly_score(self.service_graph))
+        if not 0.0 <= score <= 1.0:
+            raise ValueError("Anomaly score must be between zero and one")
+        if score > 0.8:
+            self.metrics["audit_events"] += 1
+            logger.warning("SERVICE_GRAPH_ANOMALY confidence=%s", score)

@@ -1,13 +1,16 @@
 import base64
+import hmac
 import logging
 import os
+import time
 from typing import Optional, Tuple, Type, Union
+
 from cryptography.fernet import Fernet, InvalidToken, MultiFernet
+from cryptography.hazmat.backends import default_backend
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
-from cryptography.hazmat.backends import default_backend
-from .security_base import SecurityServiceBase, SecurityConfigurationError
-import time
+
+from .security_base import SecurityConfigurationError, SecurityServiceBase
 
 
 class EncryptionService(SecurityServiceBase):
@@ -58,7 +61,7 @@ class EncryptionService(SecurityServiceBase):
         algorithm: Type[hashes.HashAlgorithm] = hashes.SHA512,
         logger: Optional[logging.Logger] = None,
         enable_rotation: bool = False,
-        previous_keys: Optional[Tuple[bytes]] = None,
+        previous_keys: Optional[Tuple[bytes, ...]] = None,
         hsm_config: dict = None
     ):
         """
@@ -76,6 +79,26 @@ class EncryptionService(SecurityServiceBase):
         """
         super().__init__(service_name, logger)
 
+        password, salt = self._validated_credentials(password, salt)
+        self._iterations = iterations
+        self._algorithm = algorithm
+        self._enable_rotation = enable_rotation
+        self._previous_keys = tuple(previous_keys or ()) if enable_rotation else ()
+        self.salt = salt
+        self.hsm = self._init_hsm(hsm_config) if hsm_config else None
+        self.current_key = self._derive_key(password, salt, iterations, algorithm)
+        self.fernet = self._init_fernet(self.current_key, self._previous_keys)
+        self.key_version = 1  # Track key versions for rotation
+        self.key_generation_time = time.time()
+        self.operation_counter = 0
+        # SecurityConfigSchema has no key_rotation_policy field; use the module's
+        # own (defined) rotation policy so construction never AttributeErrors.
+        self.rotation_policy = self.KEY_ROTATION_TRIGGERS
+
+    def _validated_credentials(
+        self, password: bytes | str | None, salt: bytes | str | None
+    ) -> tuple[bytes, bytes]:
+        """Apply the same secret resolution and checks at startup and rotation."""
         if password is None:
             raise SecurityConfigurationError(
                 "EncryptionService requires a caller-supplied password (bytes) or "
@@ -101,25 +124,13 @@ class EncryptionService(SecurityServiceBase):
                 "Refusing to use a known default salt; omit salt to generate a random one"
             )
 
-        self.salt = salt
-        self.hsm = self._init_hsm(hsm_config) if hsm_config else None
-        self.current_key = self._derive_key(password, salt, iterations, algorithm)
-        self.fernet = self._init_fernet(enable_rotation, previous_keys)
-        self.key_version = 1  # Track key versions for rotation
-        self.key_generation_time = time.time()
-        self.operation_counter = 0
-        # SecurityConfigSchema has no key_rotation_policy field; use the module's
-        # own (defined) rotation policy so construction never AttributeErrors.
-        self.rotation_policy = self.KEY_ROTATION_TRIGGERS
+        return password, salt
 
-    def _init_fernet(self, enable_rotation, previous_keys):
-        """Initialize Fernet instance with rotation support if enabled"""
-        if enable_rotation:
-            keys = [self.current_key]
-            if previous_keys:
-                keys.extend(previous_keys)
-            return MultiFernet([Fernet(k) for k in keys])
-        return Fernet(self.current_key)
+    def _init_fernet(self, primary: bytes, previous_keys: tuple[bytes, ...]):
+        """MultiFernet writes with the first key and reads with the entire list."""
+        if self._enable_rotation:
+            return MultiFernet([Fernet(key) for key in (primary, *previous_keys)])
+        return Fernet(primary)
 
     def _init_hsm(self, config: dict):
         """Initialize Hardware Security Module integration.
@@ -149,11 +160,29 @@ class EncryptionService(SecurityServiceBase):
         )
         return base64.urlsafe_b64encode(kdf.derive(password))
 
-    def rotate_key(self, new_password: bytes, new_salt: bytes) -> None:
-        """Perform secure key rotation with re-encryption support."""
+    def rotate_key(self, new_password: bytes | str, new_salt: bytes | str) -> bytes:
+        """Activate the replacement key and return the previous primary.
+
+        Reject an unchanged primary without resetting its age or usage count.
+        When rotation support is enabled, earlier keys remain available for
+        decryption. Otherwise this operation replaces the sole active key.
+        """
+        password, salt = self._validated_credentials(new_password, new_salt)
+        key = self._derive_key(password, salt, self._iterations, self._algorithm)
         old_key = self.current_key
-        self.current_key = self._derive_key(new_password, new_salt, 600_000, hashes.SHA512)
+        if hmac.compare_digest(key, old_key):
+            raise SecurityConfigurationError("Rotation requires a different primary key")
+        history = (old_key, *self._previous_keys) if self._enable_rotation else ()
+        # Finish all fallible preparation before publishing the new state.
+        cipher = self._init_fernet(key, history)
+        generated = time.time()
+        self.salt = salt
+        self.current_key = key
+        self._previous_keys = history
+        self.fernet = cipher
         self.key_version += 1
+        self.key_generation_time = generated
+        self.operation_counter = 0
         self.logger.info("Key rotated to version %d", self.key_version)
         return old_key
 
@@ -228,18 +257,12 @@ class EncryptionService(SecurityServiceBase):
             "FIPS-validated algorithm/iteration set when constructing the service."
         )
 
-    def create_quantum_resistant_keypair(self) -> tuple:
-        """Post-quantum cryptography integration point"""
+    def create_quantum_resistant_keypair(self):
+        """Legacy name returning a classical private key from the library."""
         from .quantum_security import PostQuantumCrypto
         pqc = PostQuantumCrypto()
         return pqc.generate_key_pair()
 
     def hybrid_encrypt(self, data: bytes) -> bytes:
-        """Combined classical and post-quantum encryption"""
-        traditional_cipher = self.fernet.encrypt(data)
-        quantum_cipher = PostQuantumCrypto.hybrid_encrypt(
-            data, 
-            self.current_key,
-            self.create_quantum_resistant_keypair()[1]
-        )
-        return b"".join([traditional_cipher, quantum_cipher])
+        """No reversible hybrid format or decryptor is available."""
+        raise NotImplementedError("Hybrid encryption is not implemented")

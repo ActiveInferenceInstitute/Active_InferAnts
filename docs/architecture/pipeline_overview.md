@@ -31,7 +31,7 @@ Agent definitions, utilities, configuration, and research methods.
 |-----------|---------|
 | `Things/` | `ActiveNestmate`, `ActiveColony`, `Thing` base class, PyMDP agents |
 | `General/` | CogSec, Cryptography, DigitalTwin, Pheromones, Networking |
-| `Utils/` | Security mesh, vault adapter, quantum security, encryption |
+| `Utils/` | Fernet, compression, process-local telemetry and [provider boundaries](../security/security_architecture.md) |
 | `Methods/` | Research methods, grant generation, theory translation |
 | `configs/` | Simulation configuration files |
 
@@ -47,7 +47,7 @@ Runtime simulation execution.
 | `execute_Simulation.py` | `SimulationExecutor` | Time-stepped simulation loop |
 | `render_Simulation.py` | `SimulationRenderer` | Matplotlib animation and display |
 | `cognitive_utilities.py` | `CognitiveUtilities` | Behavioral analysis, cognitive load, export |
-| `situational_Antwareness.py` | `AgentVisualizer` / `ConcreteAgentVisualizer` | Matrix visualization, eigenvalue analysis |
+| `situational_Antwareness.py` | `AgentVisualizer` / `ConcreteAgentVisualizer` | Matrix visualization, singular-value analysis |
 
 ### Phase 3: Measure (`3_MEASURE/`)
 
@@ -80,7 +80,7 @@ Analysis and quantification of simulation outputs.
 | Module | Stack | Purpose |
 |--------|-------|---------|
 | `Knowledge_API.py` | FastAPI + SQLAlchemy + MongoDB + Redis + Neo4j + Elasticsearch | Knowledge management |
-| `MetaInformAnt_API.py` | FastAPI + asyncio | Meta-information and agent management |
+| `MetaInformAnt_API.py` | FastAPI + NumPy worker threads | Categorical updates, federated averaging and task status |
 
 ## Configuration
 

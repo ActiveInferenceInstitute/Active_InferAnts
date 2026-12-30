@@ -4,22 +4,12 @@ System monitoring and observability infrastructure.
 
 ## Security Monitoring
 
-`1_PREPARE/Utils/security_monitor.py` provides:
-- Real-time security event detection
-- Alert generation for anomalous behavior
-- Integration with the security orchestrator
-
-## Monitoring Stack
-
-```
-security_orchestrator.py
-        │
-        ▼
-security_monitor.py ──alerts──▶ NotificationService
-        │
-        ▼
-security_mesh.py ──events──▶ Logging
-```
+`1_PREPARE/Utils/security_monitor.py` analyzes supplied log records.
+`SecurityTelemetry` keeps local counters and a graph of observed interactions.
+`SecurityAutomator` invokes caller-supplied checks and handlers. Applications
+must configure any connection between those components and any external
+notification or metrics system. See the
+[security architecture](../security/security_architecture.md).
 
 ## Logging
 

@@ -74,13 +74,14 @@ The Knowledge API uses SQLAlchemy with SQLite by default
 | Store | Environment Variable | Default Connection |
 |-------|---------------------|--------------------|
 | Primary RDBMS | `KNOWLEDGE_DB_URL` | `sqlite:///./knowledge.db` (SQLite) |
-| MongoDB (secondary) | `KNOWLEDGE_MONGO_URL` | `mongodb://localhost:27017/` |
-| Redis (secondary) | `KNOWLEDGE_REDIS_URL` | `redis://localhost:6379/0` |
-| Neo4j (secondary) | `KNOWLEDGE_NEO4J_URL` | `bolt://localhost:7687` |
-| Elasticsearch (secondary) | `KNOWLEDGE_ES_URL` | `http://localhost:9200` |
+| MongoDB (secondary) | `KNOWLEDGE_MONGO_URL` | *(disabled)* |
+| Redis (secondary) | `KNOWLEDGE_REDIS_URL` | *(disabled)* |
+| Neo4j (secondary) | `KNOWLEDGE_NEO4J_URL` | *(disabled)* |
+| Elasticsearch (secondary) | `KNOWLEDGE_ES_URL` | *(disabled)* |
 
-Secondary stores are best-effort: if a store is unavailable, writes still
-succeed in the primary database and a warning is logged.
+Set the corresponding URL to enable each secondary. Keep ASGI lifespan
+support enabled so the worker creates and closes its clients. A secondary
+failure logs a warning and leaves the committed SQL change in place.
 
 ## Running
 
@@ -115,5 +116,7 @@ curl -H "X-API-Key: your-secret-key" \
   -d '{"source": "demo", "content": {"note": "hello"}}'
 ```
 
-When the key is unset, the service starts in open local/dev mode. Set the key
-before deploying anywhere non-local.
+Without a key the Knowledge API returns 503 for CRUD and listing unless
+`KNOWLEDGE_ALLOW_INSECURE` is explicitly enabled for local development.
+The MetaInformAnt API permits local access without a configured key. Set
+each service's key before deployment.

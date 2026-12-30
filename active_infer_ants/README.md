@@ -17,6 +17,10 @@ it runs anywhere, and it is the target of the GNN specification in
 `__init__.py` re-exports `InferenceModel`, `ActiveInferenceAgent`, `Environment`,
 `AntColony`, and `PheromoneNetwork` and defines `__version__`.
 
+`infer` returns a copy of the Gaussian posterior mean. `learn` weights the
+preference update by the reward clipped to [0, 1]. A zero reward leaves
+the prior unchanged. The agent records the original finite reward in `history`.
+
 ## Install and use
 
 ```bash

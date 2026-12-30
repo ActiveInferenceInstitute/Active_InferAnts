@@ -32,7 +32,7 @@ class MetaInformAntSimulation:
     Parameters
     ----------
     num_agents:
-        Number of ants to instantiate.
+        Positive number of ants to instantiate when no colony is supplied.
     simulation_environment:
         The :class:`~environment.Environment` the agents act in.
     num_food_sources:
@@ -44,8 +44,8 @@ class MetaInformAntSimulation:
     niche_params:
         Optional niche parameters (reserved; logged when provided).
     colony:
-        Optional pre-built colony object; when provided its agents are used
-        instead of creating fresh ones.
+        Optional pre-built colony whose nonempty agent list takes precedence
+        over ``num_agents``.
     data_logger, visualizer, performance_tracker:
         Optional pipeline components attached for observability.
     seed:
@@ -77,11 +77,11 @@ class MetaInformAntSimulation:
         self.seed = seed
         self.rng = np.random.default_rng(seed)
 
-        if colony is not None and getattr(colony, "agents", None):
-            self.agents: list[Any] = list(colony.agents)
-            self.colony = colony
+        self.colony = colony
+        if colony is not None:
+            members = getattr(colony, "agents", None)
+            self.agents: list[Any] = list(members) if members is not None else []
         else:
-            self.colony = None
             self.agents = [
                 ActiveInferenceAgent(
                     n_dims=len(GRID_MOVES),
@@ -90,6 +90,7 @@ class MetaInformAntSimulation:
                 )
                 for _ in range(int(num_agents))
             ]
+        self._require_agents()
 
         # Grid positions: one per agent, initialized near a nest (or centre).
         centre = (self.environment.width // 2, self.environment.height // 2)
@@ -130,20 +131,46 @@ class MetaInformAntSimulation:
         """Number of agents in the simulation."""
         return len(self.agents)
 
+    def _require_agents(self) -> None:
+        if not self.agents:
+            raise ValueError("A simulation requires at least one agent")
+
     # ------------------------------------------------------------------ #
     # Core loop
     # ------------------------------------------------------------------ #
     def progress(self) -> None:
         """Advance the simulation by a single time step."""
+        self._require_agents()
+        total_reward = 0.0
         for i, agent in enumerate(self.agents):
             x, y = self.positions[i]
             observation = self.environment.sense_pheromone(x, y)
-            action = agent.infer(observation)
+            scores = agent.infer(observation)
+            # Sample a one-hot action in the same order as the sensed cross.
+            action = self.rng.multinomial(1, self._move_probabilities(scores, x, y))
             reward = self._act(agent, action, x, y, i)
             agent.learn(reward)
-            self.rewards.append(reward)
+            total_reward += reward
+        self.rewards.append(total_reward / self.num_agents)
         self.environment.step()
         self.step_count += 1
+
+    def _move_probabilities(self, scores: np.ndarray, x: int, y: int) -> np.ndarray:
+        """Prefer stronger neighbouring trails while keeping legal moves possible.
+
+        The centre includes our own deposit, so it supplies no trail evidence
+        for staying. Each available action gets one unit of exploration weight.
+        Logarithmic scaling limits the influence of heavily travelled cells.
+        """
+        weights = np.ones(len(GRID_MOVES))
+        weights[1:] += np.log1p(np.maximum(0.0, scores[1:]))
+        for i, (dx, dy) in enumerate(GRID_MOVES):
+            if not (
+                0 <= x + dx < self.environment.width
+                and 0 <= y + dy < self.environment.height
+            ):
+                weights[i] = 0.0
+        return weights / weights.sum()
 
     def _act(
         self,
@@ -166,7 +193,7 @@ class MetaInformAntSimulation:
 
     def run(self, max_steps: int | None = None) -> dict[str, Any]:
         """Run the simulation for ``max_steps`` steps and return results."""
-        max_steps = int(max_steps or self.environment.max_steps)
+        max_steps = self.environment.max_steps if max_steps is None else int(max_steps)
         for _ in range(max_steps):
             if self.should_terminate_early():
                 break
@@ -174,23 +201,20 @@ class MetaInformAntSimulation:
         return self.aggregate_results()
 
     def should_terminate_early(self) -> bool:
-        """Return True when the step budget is exhausted."""
-        if self.step_count >= self.environment.max_steps:
-            self.early_terminated = True
-            return True
-        return False
+        """Stop on request or budget exhaustion without changing the outcome."""
+        return self.early_terminated or self.step_count >= self.environment.max_steps
 
     # ------------------------------------------------------------------ #
     # Results / observability
     # ------------------------------------------------------------------ #
     def aggregate_results(self) -> dict[str, Any]:
         """Return a serializable results dictionary."""
-        rewards = np.asarray(self.rewards, dtype=float) if self.rewards else np.zeros(1)
         return {
             "step_count": self.step_count,
             "num_agents": len(self.agents),
-            "mean_reward": float(np.mean(rewards)),
-            "final_reward": float(rewards[-1]) if len(rewards) else 0.0,
+            "rewards": self.rewards.copy(),
+            "mean_reward": float(np.mean(self.rewards)) if self.rewards else 0.0,
+            "final_reward": self.rewards[-1] if self.rewards else 0.0,
             "total_pheromone": float(self.environment.pheromone.sum()),
             "environment": self.environment.get_state(),
             "early_terminated": bool(self.early_terminated),

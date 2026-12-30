@@ -1,5 +1,6 @@
 import logging
 from abc import ABC, abstractmethod
+from collections.abc import Mapping
 from typing import Any, Callable, Dict, List, Tuple
 
 import matplotlib.pyplot as plt
@@ -14,18 +15,15 @@ class AgentVisualizer(ABC):
     Integrates simulation, execution, and rendering contexts for a comprehensive overview, adhering to Active Inference best practices.
     """
 
-    def __init__(self, agent: Any) -> None:
+    def __init__(self, agent: Any, environment: Any = None) -> None:
         self.agent = agent
+        self.environment = environment
+        self._matrix_shapes: dict[str, tuple[int, ...]] = {}
+        self._matrix_entries = 0
         self.required_attrs: List[str] = [
             "position",
             "influence_factor",
             "agent_params",
-            "A_matrix",
-            "B_matrix",
-            "C_matrix",
-            "D_matrix",
-            "G_matrix",
-            "F_matrix",
         ]
         self.matrices: List[str] = [
             "A_matrix",
@@ -78,52 +76,130 @@ class AgentVisualizer(ABC):
             f"Agent Parameters: {self.agent.agent_params} - A dictionary of agent-specific parameters"
         )
 
+    def _action_slices(self, name: str, tensor: np.ndarray) -> np.ndarray:
+        """Expose one matrix per action without changing the agent's storage."""
+        if name == "B_matrix":
+            # InferAnts.initialize_matrices declares B[action, state, state].
+            # This declaration also disambiguates equal action and state counts.
+            params = getattr(self.agent, "agent_params", {})
+            if (
+                isinstance(params, Mapping)
+                and "ACTION_MODALITIES" in params
+                and "STATE_DIM" in params
+            ):
+                actions, states = params["ACTION_MODALITIES"], params["STATE_DIM"]
+                if tensor.shape == (actions, states, states):
+                    return tensor
+                if tensor.shape != (states, states, actions):
+                    raise ValueError("transition shape conflicts with agent parameters")
+            elif tensor.shape[0] != tensor.shape[1] == tensor.shape[2]:
+                # Only the trailing pair can be the square state transition.
+                return tensor
+        # The reference POMDP and other tensors use the last axis for actions.
+        return np.moveaxis(tensor, -1, 0)
+
     def log_matrices_info(self) -> None:
-        for matrix in self.matrices:
-            mat = getattr(self.agent, matrix)
-            logging.info(f"{matrix}: Shape {mat.shape}, Size {mat.size}")
-            self._visualize_matrix(matrix, mat)
-            self._analyze_matrix_properties(matrix, mat)
+        """Handle each vector, rectangular matrix or action tensor independently."""
+        self._matrix_shapes.clear()
+        self._matrix_entries = 0
+        for name in self.matrices:
+            try:
+                raw = np.asarray(getattr(self.agent, name))
+                if raw.ndim not in (1, 2, 3) or not raw.size or np.iscomplexobj(raw):
+                    raise ValueError(
+                        "expected a nonempty real vector, matrix or tensor"
+                    )
+                matrix = raw.astype(float, copy=False)
+                slices = self._action_slices(name, matrix) if matrix.ndim == 3 else None
+            except (AttributeError, ValueError, TypeError, OverflowError) as exc:
+                logging.warning("Skipping %s: %s", name, exc)
+                continue
+            self._matrix_shapes[name] = matrix.shape
+            self._matrix_entries += matrix.size
+            logging.info("%s: shape %s, size %d", name, matrix.shape, matrix.size)
+            if slices is not None:
+                for action, values in enumerate(slices):
+                    self._plot_slice(f"{name}_action_{action}", values)
+            else:
+                self._plot_slice(name, np.atleast_2d(matrix))
+
+    def _plot_slice(self, name: str, matrix: np.ndarray) -> None:
+        try:
+            if not np.isfinite(matrix).all():
+                raise ValueError("nonfinite matrix entries")
+            self._visualize_matrix(name, matrix)
+            self._analyze_matrix_properties(name, matrix)
+        except (
+            ValueError,
+            TypeError,
+            ArithmeticError,
+            OSError,
+            np.linalg.LinAlgError,
+            RuntimeError,
+        ) as exc:
+            logging.warning("Skipping diagnostics for %s: %s", name, exc)
 
     def _visualize_matrix(self, matrix_name: str, matrix: np.ndarray) -> None:
-        plt.figure(figsize=(12, 10))
-        sns.heatmap(matrix, annot=True, cmap="viridis", fmt=".2f")
-        plt.title(f"{matrix_name} Visualization")
-        plt.savefig(f"{self.visualization_dir}/{matrix_name}_visualization.png")
-        plt.close()
+        fig, ax = plt.subplots(figsize=(12, 10))
+        try:
+            sns.heatmap(matrix, annot=True, cmap="viridis", fmt=".2f", ax=ax)
+            ax.set_title(f"{matrix_name} Visualization")
+            fig.savefig(f"{self.visualization_dir}/{matrix_name}_visualization.png")
+        finally:
+            plt.close(fig)
 
     def _analyze_matrix_properties(self, matrix_name: str, matrix: np.ndarray) -> None:
-        eigenvalues, eigenvectors = np.linalg.eig(matrix)
-        matrix_entropy = entropy(matrix.flatten())
-        condition_number = np.linalg.cond(matrix)
-        logging.info(f"{matrix_name} Analysis:")
-        logging.info(f"  - Eigenvalues: {eigenvalues}")
-        logging.info(f"  - Matrix Entropy: {matrix_entropy}")
-        logging.info(f"  - Condition Number: {condition_number}")
+        """Use singular values for signed matrices and row vectors alike."""
+        matrix = np.atleast_2d(matrix)
+        spectrum = np.linalg.svd(matrix, compute_uv=False)
+        if not np.isfinite(spectrum).all():
+            raise ValueError("nonfinite singular values")
+        spectral_entropy = condition = None
+        if spectrum[0] > 0:
+            # Scale before summing to keep the normalization finite.
+            relative = spectrum / spectrum[0]
+            spectral_entropy = float(entropy(relative / relative.sum()))
+            # Use the same relative tolerance as NumPy's default rank test.
+            if relative[-1] > np.finfo(relative.dtype).eps * max(matrix.shape):
+                condition = float(1.0 / relative[-1])
+        logging.info(
+            "%s singular-value entropy (nats)=%s, condition number=%s",
+            matrix_name,
+            spectral_entropy,
+            condition,
+        )
         self._visualize_matrix_properties(
-            matrix_name, eigenvalues, matrix_entropy, condition_number
+            matrix_name, spectrum, spectral_entropy, condition
         )
 
     def _visualize_matrix_properties(
         self,
         matrix_name: str,
-        eigenvalues: np.ndarray,
-        matrix_entropy: float,
-        condition_number: float,
+        spectrum: np.ndarray,
+        spectral_entropy: float | None,
+        condition: float | None,
     ) -> None:
-        plt.figure(figsize=(12, 8))
-        plt.subplot(2, 1, 1)
-        plt.bar(range(len(eigenvalues)), np.abs(eigenvalues))
-        plt.title(f"{matrix_name} Eigenvalue Magnitudes")
-        plt.subplot(2, 1, 2)
-        plt.bar(
-            ["Entropy", "Condition Number"],
-            [matrix_entropy, np.log10(condition_number)],
-        )
-        plt.title(f"{matrix_name} Properties")
-        plt.tight_layout()
-        plt.savefig(f"{self.visualization_dir}/{matrix_name}_properties.png")
-        plt.close()
+        fig, (top, bottom) = plt.subplots(2, 1, figsize=(12, 8))
+        try:
+            top.bar(range(len(spectrum)), spectrum)
+            top.set_title(f"{matrix_name} Singular Values")
+            values = [
+                spectral_entropy,
+                np.log10(condition) if condition is not None else None,
+            ]
+            bottom.set_xticks(
+                [0, 1], ["Singular-value entropy (nats)", "log10(condition number)"]
+            )
+            bottom.set_xlim(-0.5, 1.5)
+            for index, value in enumerate(values):
+                if value is None:
+                    bottom.text(index, 0.0, "Undefined", ha="center", va="bottom")
+                else:
+                    bottom.bar(index, value)
+            fig.tight_layout()
+            fig.savefig(f"{self.visualization_dir}/{matrix_name}_properties.png")
+        finally:
+            plt.close(fig)
 
     def log_agent_specific_info(self) -> None:
         agent_type_name = type(self.agent).__name__
@@ -159,13 +235,7 @@ class AgentVisualizer(ABC):
             return
         self.log_basic_info()
         self.log_matrices_info()
-        total_variables = len(self.required_attrs) + sum(
-            getattr(self.agent, matrix).size for matrix in self.matrices
-        )
-        logging.info(f"Total Number of Variables: {total_variables}")
-        logging.info(
-            f"Total Size of Variables: {sum(getattr(self.agent, matrix).size for matrix in self.matrices)}"
-        )
+        logging.info("Total number of matrix entries: %d", self._matrix_entries)
         self.log_agent_specific_info()
         self.integrate_situational_awareness()
         self._generate_summary_report()
@@ -179,7 +249,7 @@ class AgentVisualizer(ABC):
         Agent Type: {type(self.agent).__name__}
         Position: {self.agent.position}
         Influence Factor: {self.agent.influence_factor}
-        Total Variables: {len(self.required_attrs) + sum(getattr(self.agent, matrix).size for matrix in self.matrices)}
+        Total Variables: {len(self.required_attrs) + self._matrix_entries}
         Matrix Sizes:
         {self._get_matrix_sizes()}
         Agent-Specific Information:
@@ -190,10 +260,8 @@ class AgentVisualizer(ABC):
 
     def _get_matrix_sizes(self) -> str:
         return "\n".join(
-            [
-                f"  - {matrix}: {getattr(self.agent, matrix).shape}"
-                for matrix in self.matrices
-            ]
+            f"  - {name}: {self._matrix_shapes.get(name, 'unavailable')}"
+            for name in self.matrices
         )
 
     def _get_agent_specific_summary(self) -> str:
@@ -225,43 +293,24 @@ class AgentVisualizer(ABC):
 
 class ConcreteAgentVisualizer(AgentVisualizer):
     def integrate_situational_awareness(self) -> None:
-        try:
-            from execute_Simulation import SimulationExecutor
-            from plan_Simulation import SimulationSetup
-            from render_Simulation import SimulationRenderer
-
-            simulation_context = SimulationSetup()
-            execution_context = SimulationExecutor()
-            rendering_context = SimulationRenderer(
-                simulation_context.simulation_environment, [], []
-            )
-
-            logging.info(
-                f"Simulation Environment: {simulation_context.simulation_environment}"
-            )
-            logging.info(
-                f"Execution Parameters: Visualization Frequency - {execution_context.visualization_frequency}, Sleep Duration - {execution_context.sleep_duration}"
-            )
-            logging.info(
-                f"Rendering Context: {rendering_context.fig.canvas.get_default_filename()}"
-            )
-
-            self._visualize_environment(simulation_context.simulation_environment)
-            self._analyze_environment_dynamics(
-                simulation_context.simulation_environment
-            )
-        except ImportError as e:
-            logging.warning(
-                f"Could not integrate broader situational awareness due to missing modules: {str(e)}"
-            )
+        """Plot the running simulation only when the caller supplied its context."""
+        if self.environment is None:
+            return
+        if hasattr(self.environment, "get_pheromone_levels"):
+            self._visualize_environment(self.environment)
+        self._analyze_environment_dynamics(self.environment)
 
     def _visualize_environment(self, environment: Any) -> None:
-        plt.figure(figsize=(14, 12))
-        env_state = environment.get_state()
-        sns.heatmap(env_state, cmap="terrain", annot=False, cbar=True)
-        plt.title("Simulation Environment Visualization")
-        plt.savefig(f"{self.visualization_dir}/environment_visualization.png")
-        plt.close()
+        fig, ax = plt.subplots(figsize=(14, 12))
+        try:
+            image = ax.imshow(
+                environment.get_pheromone_levels(), origin="lower", cmap="terrain"
+            )
+            fig.colorbar(image, ax=ax)
+            ax.set_title("Simulation Environment Pheromone Levels")
+            fig.savefig(f"{self.visualization_dir}/environment_visualization.png")
+        finally:
+            plt.close(fig)
 
     def _analyze_environment_dynamics(self, environment: Any) -> None:
         if hasattr(environment, "get_resource_distribution"):

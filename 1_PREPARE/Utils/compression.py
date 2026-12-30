@@ -1,10 +1,18 @@
-import zlib
 import json
 import logging
-from typing import Dict, Any, Optional
-from .security_base import SecurityServiceBase, SecurityConfigurationError
-import clamd
 import re
+import zlib
+from io import BytesIO
+from typing import Any, BinaryIO, Dict, Optional, Protocol
+
+from .security_base import SecurityConfigurationError, SecurityServiceBase
+
+
+class StreamScanner(Protocol):
+    """Caller-owned scanner with a clamd-compatible stream interface."""
+
+    def instream(self, stream: BinaryIO) -> dict[str, tuple[str, str | None]]: ...
+
 
 class CompressionService(SecurityServiceBase):
     """Security-hardened compression service with resource limits"""
@@ -15,12 +23,14 @@ class CompressionService(SecurityServiceBase):
         level: int = 9,
         logger: Optional[logging.Logger] = None,
         max_ratio: Optional[float] = None,
-        av_scanner: str = None
+        av_scanner: StreamScanner | None = None
     ):
         super().__init__(service_name, logger)
         self.level = self._validate_compression_level(level)
         self.max_ratio = max_ratio or self._config.max_compression_ratio
-        self.av_scanner = clamd.ClamdNetworkSocket() if av_scanner else None
+        if av_scanner is not None and not callable(getattr(av_scanner, "instream", None)):
+            raise SecurityConfigurationError("Pass a scanner with an instream method")
+        self.av_scanner = av_scanner
         self.logger.info(f"Initialized with compression level {self.level}")
 
     def _validate_compression_level(self, level: int) -> int:
@@ -62,10 +72,10 @@ class CompressionService(SecurityServiceBase):
         try:
             # Create decompression object with size limits
             decompressor = zlib.decompressobj()
-            max_output = len(compressed_data) * self.max_ratio
-            output = decompressor.decompress(compressed_data, max_output)
+            max_output = int(len(compressed_data) * self.max_ratio)
+            output = decompressor.decompress(compressed_data, max_output + 1)
             
-            if decompressor.unconsumed_tail:
+            if len(output) > max_output or decompressor.unconsumed_tail:
                 self.log_audit_event("DECOMPRESSION_BOMB_ATTEMPT", {
                     "received_size": len(compressed_data),
                     "processed_size": len(output)
@@ -74,12 +84,14 @@ class CompressionService(SecurityServiceBase):
                     "Potential decompression bomb detected"
                 )
                 
-            if self.av_scanner:
-                scan_result = self.av_scanner.instream(compressed_data)
-                if scan_result['stream'][0] == 'FOUND':
-                    self.log_audit_event("MALWARE_DETECTED", scan_result)
-                    raise SecurityConfigurationError("Malicious content detected")
-                
+            if not decompressor.eof or decompressor.unused_data:
+                raise SecurityConfigurationError("Expected one complete compressed stream")
+            if self.av_scanner is not None:
+                with BytesIO(output) as stream:
+                    scan_result = self.av_scanner.instream(stream)
+                if scan_result["stream"][0] != "OK":
+                    raise SecurityConfigurationError("Content scan did not pass")
+
             return json.loads(output.decode('utf-8'))
         except Exception as e:
             self.log_audit_event("DECOMPRESSION_FAILURE", {"error": str(e)})

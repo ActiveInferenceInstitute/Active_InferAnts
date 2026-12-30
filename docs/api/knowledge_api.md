@@ -12,23 +12,14 @@ FastAPI-based knowledge management service with a SQL-first primary store and be
 | Secondary copy | Redis via `redis`: best-effort write copy, not a read-through cache |
 | Graph DB | Neo4j via the `neo4j` driver (best-effort secondary store) |
 | Search | Elasticsearch via the `elasticsearch` client (best-effort secondary store) |
-| Auth | Optional API key via `APIKeyHeader` (`X-API-Key`) |
+| Auth | `APIKeyHeader` (`X-API-Key`), with an explicit local development opt-out |
 | Docs | Auto-generated OpenAPI at `/api/docs` (Swagger UI) and `/api/redoc` |
 
 ## Authentication
 
-Authentication is enabled only when `KNOWLEDGE_API_KEY` is set. When enabled,
-every knowledge CRUD/list route requires `X-API-Key`, checked with constant-time
-comparison. Unconfigured mode is open local/development use.
-
-```python
-from fastapi.security import APIKeyHeader
-api_key_header = APIKeyHeader(name="X-API-Key")
-```
-
-When it is unset, the service runs in open local/dev mode (no key required) so
-it starts without extra configuration. Set `KNOWLEDGE_API_KEY` before
-deploying anywhere non-local.
+Set `KNOWLEDGE_API_KEY` to require a matching `X-API-Key` on every CRUD and
+list route. Without a configured key these routes return 503 unless
+`KNOWLEDGE_ALLOW_INSECURE` is explicitly enabled for local development.
 
 ## Configuration
 
@@ -38,14 +29,20 @@ All configuration is read from `KNOWLEDGE_*` environment variables (see the
 | Variable | Default | Purpose |
 |----------|---------|---------|
 | `KNOWLEDGE_DB_URL` | `sqlite:///./knowledge.db` | Primary SQLAlchemy database URL |
-| `KNOWLEDGE_MONGO_URL` | `mongodb://localhost:27017/` | MongoDB secondary store |
-| `KNOWLEDGE_REDIS_URL` | `redis://localhost:6379/0` | Redis secondary store |
-| `KNOWLEDGE_ES_URL` | `http://localhost:9200` | Elasticsearch secondary store |
-| `KNOWLEDGE_NEO4J_URL` | `bolt://localhost:7687` | Neo4j secondary store |
-| `KNOWLEDGE_API_KEY` | *(empty)* | Enables API-key authentication when set |
+| `KNOWLEDGE_MONGO_URL` | *(disabled)* | MongoDB secondary store |
+| `KNOWLEDGE_REDIS_URL` | *(disabled)* | Redis secondary store |
+| `KNOWLEDGE_ES_URL` | *(disabled)* | Elasticsearch secondary store |
+| `KNOWLEDGE_NEO4J_URL` | *(disabled)* | Neo4j secondary store |
+| `KNOWLEDGE_API_KEY` | *(empty)* | Required for authenticated access |
+| `KNOWLEDGE_ALLOW_INSECURE` | `false` | Allow local use without a configured key |
 | `KNOWLEDGE_ALLOW_ORIGINS` | `http://localhost:8000` | Comma-separated CORS origins (never `*`) |
 
 ## Execution and Consistency
+
+Set each secondary URL explicitly to enable that store. The ASGI lifespan
+creates one client per configured driver and closes it on shutdown. Empty
+URLs and unavailable drivers leave the corresponding store disabled. Without
+lifespan support the service uses SQL only.
 
 Handlers, SQLAlchemy access and secondary clients are synchronous. SQL is the
 authoritative primary; reads/lists query SQL only. Redis is not read as a cache.

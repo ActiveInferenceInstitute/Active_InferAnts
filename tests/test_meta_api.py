@@ -33,10 +33,31 @@ def isolated_task_state(monkeypatch):
     assert all(task["status"] != "PROCESSING" for task in meta._tasks.values())
 
 
-def test_active_inference_update_makes_rows_unit_norm():
-    out = active_inference_update(np.array([[1.0, 2.0], [3.0, 4.0]]), 20)
-    norms = np.linalg.norm(out, axis=1)
-    assert np.allclose(norms, 1.0, atol=1e-6)
+def test_active_inference_returns_step_dependent_categorical_beliefs():
+    # Log scores produce fractional evidence (1/4, 3/4) per step.
+    matrix = np.array([[0.0, np.log(3.0)], [-8.0, -8.0], [0.0, 0.0]])
+    original = matrix.copy()
+    first = active_inference_update(matrix, 1)
+    later = active_inference_update(matrix, 6)
+    np.testing.assert_allclose(first[0], [1.25 / 3, 1.75 / 3])
+    np.testing.assert_allclose(later[0], [2.5 / 8, 5.5 / 8])
+    assert later[0, 1] > first[0, 1]
+    for result in (first, later):
+        assert result.shape == matrix.shape and np.isfinite(result).all()
+        assert (result >= 0).all()
+        np.testing.assert_allclose(result.sum(axis=1), 1.0)
+        np.testing.assert_allclose(result[1:], 0.5)
+    np.testing.assert_array_equal(matrix, original)
+
+
+def test_categorical_update_is_stable_for_extreme_log_scores_and_one_category():
+    limit = np.finfo(float).max
+    with np.errstate(over="raise", invalid="raise"):
+        result = active_inference_update(np.array([[-limit, limit]]), 2)
+    np.testing.assert_allclose(result, [[0.25, 0.75]])
+    np.testing.assert_array_equal(
+        active_inference_update(np.array([[-1.0]]), 100), [[1.0]]
+    )
 
 
 def test_federated_update_shape_preserved():
@@ -64,6 +85,10 @@ def test_advanced_inference_lifecycle():
     assert status == "COMPLETED"
     res = rs.json()["result"]
     assert len(res) == 2 and len(res[0]) == 2
+    np.testing.assert_allclose(np.sum(res, axis=1), 1.0)
+    np.testing.assert_allclose(
+        res, active_inference_update(np.array([[0.1, 0.2], [0.3, 0.4]]), 5)
+    )
 
 
 def test_federated_learning_endpoint():

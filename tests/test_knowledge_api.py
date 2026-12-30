@@ -188,7 +188,7 @@ def test_every_secondary_receives_the_committed_identity_and_delete(
         "es": search,
         "neo4j": graph,
     }
-    monkeypatch.setattr(api, "_get_clients", lambda: clients)
+    monkeypatch.setattr(api, "_get_clients", lambda request: clients)
     assert (
         client.post(
             "/api/knowledge/", json={"source": "canonical", "content": {"value": 1}}
@@ -229,7 +229,7 @@ def test_unavailable_secondaries_do_not_undo_committed_sql(client, monkeypatch):
     monkeypatch.setattr(
         api,
         "_get_clients",
-        lambda: dict.fromkeys(("mongo", "redis", "es", "neo4j"), Offline()),
+        lambda request: dict.fromkeys(("mongo", "redis", "es", "neo4j"), Offline()),
     )
     assert (
         client.post(
@@ -360,3 +360,104 @@ def test_failed_primary_mutation_rolls_back_before_any_secondary_effect(
     finally:
         with api.engine.begin() as connection:
             connection.exec_driver_sql("DROP TRIGGER mutation_abort")
+
+
+def test_secondary_clients_are_owned_by_one_lifespan(monkeypatch):
+    import sys
+    from types import SimpleNamespace
+
+    import Knowledge_API as api
+    from fastapi.testclient import TestClient
+
+    created, closed, writes = [], [], []
+
+    def factory(name):
+        def construct(*args, **kwargs):
+            def close():
+                closed.append(client)
+                if name == "mongo":
+                    raise OSError("controlled shutdown failure")
+
+            client = SimpleNamespace(name=name, close=close)
+            created.append(client)
+            return client
+
+        return construct
+
+    modules = {
+        "pymongo": SimpleNamespace(MongoClient=factory("mongo")),
+        "redis": SimpleNamespace(from_url=factory("redis")),
+        "elasticsearch": SimpleNamespace(Elasticsearch=factory("es")),
+        "neo4j": SimpleNamespace(
+            GraphDatabase=SimpleNamespace(driver=factory("neo4j"))
+        ),
+    }
+    for name, module in modules.items():
+        monkeypatch.setitem(sys.modules, name, module)
+    for name in ("MONGODB_URL", "REDIS_URL", "ELASTICSEARCH_URL", "NEO4J_URL"):
+        monkeypatch.setattr(api.config, name, "local-fixture")
+    for operation in ("_sync_to_secondary", "_delete_from_secondary"):
+        monkeypatch.setattr(
+            api, operation, lambda clients, value: writes.append(clients)
+        )
+
+    for cycle in range(2):
+        with TestClient(api.app) as scoped:
+            item = {"source": "lifespan", "content": {"cycle": cycle}}
+            assert scoped.post("/api/knowledge/", json=item).status_code == 201
+            assert scoped.put("/api/knowledge/lifespan", json=item).status_code == 200
+            assert scoped.delete("/api/knowledge/lifespan").status_code == 200
+            assert len(created) == (cycle + 1) * 4 and len(closed) == cycle * 4
+            assert len(writes) == (cycle + 1) * 3
+            for clients in writes[-3:]:
+                assert all(clients[client.name] is client for client in created[-4:])
+        assert len(closed) == len(created)
+        assert {id(c) for c in closed} == {id(c) for c in created}
+
+
+def test_overlapping_lifespans_do_not_mix_clients(client, monkeypatch):
+    from types import SimpleNamespace
+
+    import Knowledge_API as api
+    from fastapi.testclient import TestClient
+
+    redis = SimpleNamespace(close=lambda: None)
+    seen = []
+    monkeypatch.setattr(
+        api, "_build_clients", lambda: {**api._empty_clients(), "redis": redis}
+    )
+    monkeypatch.setattr(
+        api, "_sync_to_secondary", lambda clients, value: seen.append(clients["redis"])
+    )
+    with TestClient(api.app) as inner:
+        for index, active in enumerate((inner, client, inner)):
+            data = {"source": f"separate-{index}", "content": {}}
+            assert active.post("/api/knowledge/", json=data).status_code == 201
+    assert seen == [redis, None, redis]
+
+
+def test_no_lifespan_means_sql_only_and_request_is_not_a_query_parameter(monkeypatch):
+    import Knowledge_API as api
+    from fastapi.testclient import TestClient
+
+    seen = []
+    monkeypatch.setattr(
+        api, "_sync_to_secondary", lambda clients, value: seen.append(clients)
+    )
+    standalone = TestClient(api.app)
+    try:
+        response = standalone.post(
+            "/api/knowledge/", json={"source": "direct", "content": {}}
+        )
+        assert response.status_code == 201
+        assert seen == [dict.fromkeys(("mongo", "es", "redis", "neo4j"))]
+        schema = standalone.get("/api/openapi.json").json()
+        for route, method in (
+            ("/api/knowledge/", "post"),
+            ("/api/knowledge/{source}", "put"),
+            ("/api/knowledge/{source}", "delete"),
+        ):
+            parameters = schema["paths"][route][method].get("parameters", [])
+            assert all(param["name"] != "request" for param in parameters)
+    finally:
+        standalone.close()

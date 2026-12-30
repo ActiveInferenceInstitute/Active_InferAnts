@@ -17,14 +17,24 @@ Cryptographic capabilities in `1_PREPARE/`.
 | Module | Purpose |
 |--------|---------|
 | `hashing.py` | Cryptographic hash functions |
-| `encryption.py` | Symmetric/asymmetric encryption |
-| `quantum_security.py` | Post-quantum cryptographic primitives |
-| `vault_adapter.py` | Secrets management vault integration |
-| `compression.py` | Data compression and decompression |
+| `encryption.py` | Fernet encryption and optional MultiFernet decryption history |
+| `quantum_security.py` | Legacy wrappers for classical X448 and X25519 operations |
+| `vault_adapter.py` | Reserved Vault interface with unsupported operations |
+| `compression.py` | JSON compression and bounded decompression |
 
-## Security Design Principles
+## Local key handling
 
-1. **Defense in depth** — Multiple security layers (base → mesh → monitor → orchestrator)
-2. **Quantum readiness** — Post-quantum primitives available for future migration
-3. **Secrets isolation** — Vault adapter separates credentials from code
-4. **Monitoring** — Real-time security event monitoring and alerting
+`EncryptionService` accepts caller-supplied password bytes or an `env:VAR`
+reference. Persist the salt and derivation parameters securely if the service
+must be recreated. `rotate_key` validates the replacement credentials and uses
+the configured derivation parameters. If the derived primary is unchanged,
+it raises `SecurityConfigurationError` and preserves the key history, version,
+age and usage count. Successful rotation returns the previous key. The new
+cipher writes with the new primary. With `enable_rotation=True` it can also
+read tokens from previously configured and rotated keys. Otherwise the
+replacement is the only active key. Rotation updates this service instance
+only. It does not rewrite stored tokens or persist key history.
+
+The legacy names `PostQuantumCrypto` and `create_quantum_resistant_keypair`
+refer to classical library operations. Neither module supplies a reversible
+hybrid format. Both `hybrid_encrypt` entry points raise `NotImplementedError`.
