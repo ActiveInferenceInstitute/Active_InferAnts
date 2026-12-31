@@ -28,7 +28,7 @@ Multi-language Active Inference framework for advanced AI research and applicati
 - 📁 `.github/` — CI workflow and Dependabot configuration
 - 📄 `README.md`, `SPEC.md`, `governance.md`, `TODO.md`, `REVIEW_LOG_2026-08-02.md`
 - 📄 `pyproject.toml`, `uv.lock`, `requirements.txt`, `requirements-dev.txt`, `config.json`
-- 📄 `Dockerfile`, `mkdocs.yml`, `gnn_conformance.py`, `run.sh`, `scorecard.png`, `LICENSE`
+- 📄 `Dockerfile`, `mkdocs.yml`, `gnn_conformance.py`, `run.sh`, `scorecard.png`, `LICENSE`, `CITATION.cff`
 
 ## Tests and the gate
 
