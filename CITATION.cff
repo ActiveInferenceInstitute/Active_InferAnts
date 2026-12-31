@@ -1,0 +1,9 @@
+cff-version: 1.2.0
+message: "If you use Active InferAnts in your work, please cite it as below."
+title: "Active InferAnts"
+type: software
+abstract: "Multi-language Active Inference framework for advanced AI research and applications."
+authors:
+  - name: "Active Inference Institute"
+license: CC-BY-4.0
+repository-code: "https://github.com/ActiveInferenceInstitute/Active_InferAnts"
