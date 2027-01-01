@@ -25,12 +25,12 @@
   "license": "MIT",
   "dependencies": {
     "mathjs": "^15.3.0",
-    "plotly.js": "^4.3.1"
+    "plotly.js": "^4.4.0"
   },
   "devDependencies": {
     "@types/jest": "^30.0.0",
     "@types/node": "^26.6.12",
-    "@typescript-eslint/eslint-plugin": "^8.76.0",
+    "@typescript-eslint/eslint-plugin": "^8.77.0",
     "@typescript-eslint/parser": "^8.72.2",
     "eslint": "^10.17.0",
     "jest": "^30.5.2",
