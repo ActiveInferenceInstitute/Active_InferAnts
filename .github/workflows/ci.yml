@@ -73,6 +73,7 @@ jobs:
       - uses: ActiveInferenceInstitute/.github/.github/actions/setup-python-uv@7159e67315330aac8e414aebae0ad1e999a41448 # untagged; .github main 2026-11-07 (PR #2)
         with:
           python-version: ${{ matrix.python-version }}
+          uv-version: "0.13.6"
       - name: Set up the locked environment
         run: ./run.sh setup
       - name: Compatibility tests
@@ -94,6 +95,7 @@ jobs:
       - uses: ActiveInferenceInstitute/.github/.github/actions/setup-python-uv@7159e67315330aac8e414aebae0ad1e999a41448 # untagged; .github main 2026-11-07 (PR #2)
         with:
           python-version: "3.12"
+          uv-version: "0.13.6"
       - name: Set up the locked environment
         run: ./run.sh setup
       - name: Lint

@@ -94,7 +94,9 @@ same lock. Lint and docs run only once, and no CI job runs
 `test-full` on top of its two constituent selections.
 
 Both job definitions use the exact composite action
-`ActiveInferenceInstitute/.github/.github/actions/setup-python-uv@7159e67315330aac8e414aebae0ad1e999a41448`.
+`ActiveInferenceInstitute/.github/.github/actions/setup-python-uv@7159e67315330aac8e414aebae0ad1e999a41448`
+and pass `uv-version: "0.13.6"` so the installed uv matches the release
+`./run.sh setup` requires (the composite action's own default is newer).
 It installs uv and the requested Python and caches uv dependencies keyed by
 `uv.lock`; it does not install this project. `./run.sh setup` owns that step.
 The `gnn-conformance` job uses the pinned `actions/setup-node` action to select

@@ -27,7 +27,8 @@ claim covers that one specification and not the rest of the tree.
 The primary Python 3.12 job shares one `./run.sh setup` environment from
 `uv.lock` across lint, docs, fast tests and conformance. It uses
 `ActiveInferenceInstitute/.github/.github/actions/setup-python-uv@7159e67315330aac8e414aebae0ad1e999a41448`
-to install Python and uv; project dependency installation stays in `run.sh`.
+to install Python and uv 0.13.6 (`uv-version`, matching the version
+`./run.sh setup` requires); project dependency installation stays in `run.sh`.
 Every workflow job is advisory (non-required), and on pull requests this job is
 opt-in: it runs only when the PR carries the `ci:hosted` label and changes GNN
 specs, upstream pins or their maintained consumers (`gnn/**`,
