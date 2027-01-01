@@ -5,7 +5,13 @@ not duplicated in workflow YAML. With no arguments it runs `test-fast`.
 `./run.sh --help` lists the arms; `./run.sh gate` runs the complete local gate.
 
 GitHub Actions is billing-locked for this organisation. Local runs are the
-only gate; a green local run is not proof that a hosted job has run.
+only gate; a green local run is not proof that a hosted job has run. Every job
+in `.github/workflows/ci.yml` is advisory (non-required), and the workflow stays
+`disabled_manually` on GitHub until an owner enables it. When enabled, pull
+requests opt in with the `ci:hosted` label: one `test` leg (Python 3.12) plus
+path-scoped `gnn conformance (pinned)` when GNN specs, upstream pins or their
+consumers change. Push to `main`, `workflow_dispatch` and the weekly Monday
+05:41 UTC schedule run the full 3.12-3.14 matrix and the pinned GNN conformance.
 
 ## Environment
 
@@ -36,8 +42,10 @@ starting a different host `python3` for each source file.
 
 `requirements-dev.txt` remains a compatibility pip install of the declared
 extras, not a second CI environment. It does not enforce the lock.
-`pyproject.toml` declares Python `>=3.12`; CI covers 3.12–3.14 (the
-`gnn-conformance` job runs on 3.12). Local verification on this host covers the interpreter recorded in
+`pyproject.toml` declares Python `>=3.12`; CI covers 3.12–3.14 on push to
+`main`, `workflow_dispatch` and the weekly schedule, while `ci:hosted` pull
+requests run one 3.12 `test` leg (the `gnn-conformance` job also runs on 3.12).
+Local verification on this host covers the interpreter recorded in
 the [generated metrics](_generated/gate_metrics.md), not the whole CI matrix.
 
 ## Arms
@@ -67,8 +75,17 @@ or CI. Annotations are documentation, not a mypy/pyright gate.
 
 | Job key | Display name | Python | Arms |
 |---|---|---|---|
-| `test` | `test` matrix | 3.12, 3.13, 3.14 | `setup`, `test-fast` |
+| `changes` | `changes` | runner default | PR path scope for `gnn-conformance`; runs no gate arm |
+| `test` | `test` matrix | 3.12 on `ci:hosted` PRs; 3.12, 3.13, 3.14 on push/schedule/dispatch | `setup`, `test-fast` |
 | `gnn-conformance` | `gnn conformance (pinned)` | 3.12 | `setup`, `lint`, `docs`, `test-fast`, `gnn` |
+
+On pull requests every job is label-gated by `ci:hosted`, and
+`gnn-conformance` additionally runs only when the PR changes `gnn/**`,
+`gnn_conformance.py`, `tests/test_gnn_conformance.py`,
+`scripts/validate_gnn_spec.py`, `active_infer_ants/agent.py`, `run.sh`,
+`.github/GNN.md` or `.github/workflows/ci.yml`. The `changes` job computes that
+PR path scope and is skipped on push, dispatch and schedule runs, which run
+`gnn-conformance` unconditionally.
 
 The primary interpreter now installs once for lint, docs, ordinary tests and
 conformance, instead of provisioning the same project environment in two jobs.

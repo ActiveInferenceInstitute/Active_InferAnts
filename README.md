@@ -169,7 +169,11 @@ is read-only and must match the pin. Its interpreter needs `numpy`,
 
 **Hosted CI is currently unavailable.** GitHub Actions is unavailable for the
 organization, so `.github/workflows/ci.yml` does not run. Until hosted runs
-return, the local gate above on the exact PR head is the merge evidence.
+return, the local gate above on the exact PR head is the merge evidence. The
+workflow is prepared as an advisory (non-required) lane: pull requests opt in
+with the `ci:hosted` label for one Python 3.12 `test` leg plus path-scoped
+`gnn conformance (pinned)`, while push to `main`, `workflow_dispatch` and the
+weekly schedule run the full 3.12-3.14 matrix and GNN conformance.
 
 Record the tested commit and passing gate results on the PR. Verify that the
 GNN suite ran with zero skips, failures, or errors. Rerun the gate if the PR
@@ -727,7 +731,7 @@ python3 6_API/Knowledge_API.py
 - **Type Checking**: none configured — annotations are documentation, not a gate
 - **Testing**: pytest, selected by the `gnn` marker so `./run.sh test-fast` needs no GNN checkout
 - **Documentation**: MkDocs for the `docs/` hub, built strictly by `./run.sh docs`; FastAPI-generated OpenAPI for the APIs
-- **CI/CD**: `.github/workflows/ci.yml` is written to run the same arms (Python 3.12–3.14); while hosted Actions is unavailable, the local gate is the evidence
+- **CI/CD**: `.github/workflows/ci.yml` is written to run the same arms as an advisory lane (full Python 3.12–3.14 matrix on push to `main`, `workflow_dispatch` and the weekly schedule; one 3.12 leg plus path-scoped GNN conformance for `ci:hosted`-labeled PRs); while hosted Actions is unavailable, the local gate is the evidence
 
 ### Contributing Guidelines
 

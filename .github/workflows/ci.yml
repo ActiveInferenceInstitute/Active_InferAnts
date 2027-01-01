@@ -1,11 +1,25 @@
 # Gate commands live only in run.sh. Local gates remain authoritative while
 # organisation Actions billing is locked; this workflow is not hosted evidence.
+# Every job here is advisory (non-required). On GitHub the workflow is still
+# disabled_manually until an owner enables it: that is a workflow-state write,
+# not a file toggle.
+#
+# Lanes:
+# - Pull requests: opt in with the `ci:hosted` label. The label runs one `test`
+#   leg (Python 3.12) and path-scoped `gnn conformance (pinned)` when the PR
+#   changes GNN specs, upstream pins or their maintained consumers.
+# - Push to main, workflow_dispatch and the weekly Monday 05:41 UTC schedule:
+#   the full 3.12-3.14 compatibility matrix and the pinned GNN conformance.
 name: CI
 
 on:
   push:
     branches: [main]
   pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+  workflow_dispatch:
+  schedule:
+    - cron: "41 5 * * 1"
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -15,12 +29,43 @@ permissions:
   contents: read
 
 jobs:
+  changes:
+    # PR path scope for gnn-conformance; push, dispatch and schedule runs skip
+    # this job and run gnn-conformance unconditionally.
+    if: github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'ci:hosted')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      gnn: ${{ steps.scope.outputs.gnn }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Scope GNN conformance to specs, pins and consumers
+        id: scope
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          git diff --name-only "$BASE_SHA...$HEAD_SHA" > changed-paths.txt
+          if grep -Eq '^(gnn/|gnn_conformance\.py$|tests/test_gnn_conformance\.py$|scripts/validate_gnn_spec\.py$|active_infer_ants/agent\.py$|run\.sh$|\.github/GNN\.md$|\.github/workflows/ci\.yml$)' changed-paths.txt; then
+            echo "gnn=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "gnn=false" >> "$GITHUB_OUTPUT"
+            echo "No GNN spec, upstream pin or consumer changed; gnn conformance (pinned) skips this PR."
+          fi
+
   test:
+    # Advisory PR lane: opt in with the ci:hosted label. Push to main,
+    # workflow_dispatch and the weekly schedule run the full 3.12-3.14 matrix.
+    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ci:hosted')
     timeout-minutes: 30
     runs-on: ubuntu-24.04
     strategy:
       matrix:
-        python-version: ["3.12", "3.13", "3.14"]
+        python-version: ${{ github.event_name == 'pull_request' && fromJSON('["3.12"]') || fromJSON('["3.12", "3.13", "3.14"]') }}
     env:
       UV_PYTHON: ${{ matrix.python-version }}
     steps:
@@ -35,6 +80,11 @@ jobs:
 
   gnn-conformance:
     name: gnn conformance (pinned)
+    # Advisory and opt-in on PRs: needs the ci:hosted label and a change to
+    # GNN specs, upstream pins or consumers. Always runs on push to main,
+    # workflow_dispatch and the weekly schedule.
+    needs: [changes]
+    if: always() && (github.event_name != 'pull_request' || (contains(github.event.pull_request.labels.*.name, 'ci:hosted') && needs.changes.outputs.gnn == 'true'))
     timeout-minutes: 30
     runs-on: ubuntu-24.04
     env:

@@ -1,3 +1,8 @@
+# Dependabot security updates are triggered repo-wide by advisories on any
+# manifest lockfile (including Solidity, which has no version-update entry here)
+# and are not affected by `ignore` or schedule settings. Transitive vulnerable
+# pins in 0_CONTEXT/Computer_Languages/{JavaScript,TypeScript,Solidity} are
+# patched through each package.json's `overrides` block.
 version: 2
 updates:
   - package-ecosystem: "github-actions"
