@@ -81,8 +81,11 @@ fails when they are stale.
   instead of fetching, installing or deleting inside it. The `ci` workflow is
   written to run the same arm in the
   `gnn-conformance` job, displayed as `gnn conformance (pinned)` (see
-  [`.github/GNN.md`](.github/GNN.md)), so the pin is re-checked on every push and pull
-  request. GNN's
+  [`.github/GNN.md`](.github/GNN.md)), so the pin is re-checked on every push
+  to `main`, the weekly schedule, `workflow_dispatch`, and `ci:hosted`-labeled
+  pull requests that touch GNN specs, pins or their consumers. All hosted jobs
+  are advisory; local runs remain the merge evidence while Actions is
+  billing-locked. GNN's
   [downstream adoption
   guide](https://github.com/ActiveInferenceInstitute/Generalized_Notation_Notation/blob/main/docs/gnn/integration/downstream_adoption.md)
   documents the adoption patterns, pin discipline, and drift-guard checks used here.
